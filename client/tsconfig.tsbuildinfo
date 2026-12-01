@@ -1,0 +1,1 @@
+{"root":["./src/app.tsx","./src/main.tsx","./src/socket.ts","./src/types.ts","./src/components/actionconsole.tsx","./src/components/chatpanel.tsx","./src/components/hostconsole.tsx","./src/components/lobbyscreen.tsx","./src/components/modals.tsx","./src/components/playertable.tsx","./src/components/topbar.tsx"],"version":"5.9.3"}
