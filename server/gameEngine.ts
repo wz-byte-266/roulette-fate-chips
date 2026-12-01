@@ -915,16 +915,32 @@ function finalizeSettlement(
         );
       } else {
         winnerTookNegative = true;
-        const loss = card.value ?? 0;
-        winner.chips = Math.max(0, winner.chips - loss);
-        billLines[winner.id].push(`拍得负面卡【${card.label}】，扣除 ${loss} 筹码`);
-        logs.push(
-          makeLog(
-            state.round,
-            'battle',
-            `💥 ${winnerLabel} 以 ${highestBid} 筹码拍得负面馈赠【${card.label}】，扣除 ${loss} 筹码！`
-          )
-        );
+        if (card.type === 'DIV_2') {
+          const afterChips = Math.floor(winner.chips / 2);
+          const loss = winner.chips - afterChips;
+          winner.chips = afterChips;
+          billLines[winner.id].push(
+            `拍得负面卡【${card.label}】，筹码减半（扣除 ${loss} 筹码，剩余 ${afterChips}）`
+          );
+          logs.push(
+            makeLog(
+              state.round,
+              'battle',
+              `💥 ${winnerLabel} 以 ${highestBid} 筹码拍得负面馈赠【${card.label}】，筹码减半扣除 ${loss} 筹码！`
+            )
+          );
+        } else {
+          const loss = card.value ?? 0;
+          winner.chips = Math.max(0, winner.chips - loss);
+          billLines[winner.id].push(`拍得负面卡【${card.label}】，扣除 ${loss} 筹码`);
+          logs.push(
+            makeLog(
+              state.round,
+              'battle',
+              `💥 ${winnerLabel} 以 ${highestBid} 筹码拍得负面馈赠【${card.label}】，扣除 ${loss} 筹码！`
+            )
+          );
+        }
       }
     } else if (card.type === 'EXTRA_SKILL') {
       const available = getLimitedSkillKeysForRole(winner.role);

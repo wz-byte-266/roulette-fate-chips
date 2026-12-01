@@ -10,7 +10,7 @@ import {
   startGame,
   submitBid,
 } from './gameEngine.js';
-import { ALL_ROLES, createInitialSkills } from './constants.js';
+import { ALL_ROLES, createDeck, createInitialSkills } from './constants.js';
 import { GameState, RoleId } from './types.js';
 
 function makeReady7PlayerState(roleMap?: Partial<Record<number, RoleId>>): GameState {
@@ -197,5 +197,27 @@ describe('gameEngine', () => {
     // p3 had 20 -> loses 10 -> 10; p2 had 15 -> gains 10 -> 25
     assert.equal(p3.chips, 10);
     assert.equal(p2.chips, 25);
+  });
+
+  it('DIV_2 halves winner remaining chips and is in the random pool after round 1', () => {
+    const deck = createDeck();
+    assert.equal(deck[0].type, 'ADD_20');
+    assert.ok(deck.slice(1).some((c) => c.type === 'DIV_2'));
+
+    let s = makeReady7PlayerState();
+    s.currentCard = {
+      id: 'c_div2',
+      type: 'DIV_2',
+      label: '剩余筹码 ÷2',
+      shortLabel: '÷2',
+      category: 'negative',
+      value: 2,
+      description: '',
+    };
+    s = enterBiddingPhase(s).state;
+    s = submitBid(s, 'p2', 5).state; // p2 remaining after bid = 15, floor(15 / 2) = 7
+    const res = beginSettlement(s);
+    const p2 = res.state.players.find((p) => p.id === 'p2')!;
+    assert.equal(p2.chips, 7);
   });
 });

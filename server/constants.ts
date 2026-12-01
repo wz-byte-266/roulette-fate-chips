@@ -215,6 +215,8 @@ function makeCard(id: string, type: CardDef['type']): CardDef {
       return { id, type, label: '剩余筹码 -15', shortLabel: '-15', category: 'negative', value: 15, description: '获胜者剩余筹码扣除 15 枚' };
     case 'SUB_20':
       return { id, type, label: '剩余筹码 -20', shortLabel: '-20', category: 'negative', value: 20, description: '获胜者剩余筹码扣除 20 枚' };
+    case 'DIV_2':
+      return { id, type, label: '剩余筹码 ÷2', shortLabel: '÷2', category: 'negative', value: 2, description: '获胜者扣费后剩余筹码减半（向下取整）' };
     case 'MUL_2':
       return { id, type, label: '剩余筹码 ×2', shortLabel: '×2', category: 'positive_mul', value: 2, description: '获胜者扣费后剩余筹码翻倍（×2）' };
     case 'MUL_3':
@@ -254,6 +256,7 @@ export function createDeck(): CardDef[] {
     'PLUNDER_50',
     'MUL_5',
     'ADD_20',
+    'DIV_2',
   ];
   const shuffledRest = shuffleArray(poolTypes).map((t, idx) => makeCard(`c_r${idx + 2}_${t}`, t));
   return [round1, ...shuffledRest];

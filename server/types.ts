@@ -13,6 +13,7 @@ export type CardType =
   | 'SUB_10'
   | 'SUB_15'
   | 'SUB_20'
+  | 'DIV_2'
   | 'MUL_2'
   | 'MUL_3'
   | 'MUL_5'
