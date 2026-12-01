@@ -75,8 +75,45 @@ export function App() {
     };
 
     socket.on('room:state', onRoomState);
+
+    const restoreSession = async () => {
+      const raw = sessionStorage.getItem('rfc_session');
+      if (!raw) return;
+      try {
+        const saved = JSON.parse(raw) as {
+          roomCode?: string;
+          userId?: string;
+          nickname?: string;
+          mode?: ViewMode;
+        };
+        if (!saved.userId || !saved.nickname || !saved.mode) return;
+        const res = await emitAck<{ roomCode: string; userId: string; mode: ViewMode }>('room:join', {
+          nickname: saved.nickname,
+          mode: saved.mode,
+          existingUserId: saved.userId,
+        });
+        sessionStorage.setItem(
+          'rfc_session',
+          JSON.stringify({
+            roomCode: res.roomCode,
+            userId: res.userId,
+            nickname: saved.nickname,
+            mode: res.mode,
+          })
+        );
+      } catch {
+        sessionStorage.removeItem('rfc_session');
+      }
+    };
+
+    if (socket.connected) {
+      void restoreSession();
+    }
+    socket.on('connect', restoreSession);
+
     return () => {
       socket.off('room:state', onRoomState);
+      socket.off('connect', restoreSession);
     };
   }, []);
 

@@ -112,6 +112,49 @@ export class RoomManager {
     }
   }
 
+  private reconnectPlayer(
+    room: RoomRuntime,
+    roomCode: string,
+    socketId: string,
+    player: PlayerState
+  ): { roomCode: string; userId: string; mode: ViewMode } {
+    if (player.socketId && player.socketId !== socketId) {
+      this.socketToUser.delete(player.socketId);
+    }
+    player.socketId = socketId;
+    player.connected = true;
+    const actualMode: ViewMode =
+      player.id === room.state.hostId && !room.state.settings.hostPlays
+        ? 'host'
+        : 'player';
+    this.socketToUser.set(socketId, {
+      roomCode,
+      userId: player.id,
+      mode: actualMode,
+    });
+    this.broadcastRoomState(roomCode);
+    return { roomCode, userId: player.id, mode: actualMode };
+  }
+
+  private reconnectSpectator(
+    roomCode: string,
+    socketId: string,
+    spec: { id: string; socketId: string | null; nickname: string; connected: boolean }
+  ): { roomCode: string; userId: string; mode: ViewMode } {
+    if (spec.socketId && spec.socketId !== socketId) {
+      this.socketToUser.delete(spec.socketId);
+    }
+    spec.socketId = socketId;
+    spec.connected = true;
+    this.socketToUser.set(socketId, {
+      roomCode,
+      userId: spec.id,
+      mode: 'spectator',
+    });
+    this.broadcastRoomState(roomCode);
+    return { roomCode, userId: spec.id, mode: 'spectator' };
+  }
+
   public joinMainRoom(
     socketId: string,
     nickname: string,
@@ -123,23 +166,11 @@ export class RoomManager {
     const room = this.getOrCreateMainRoom();
     const cleanName = nickname.trim() || '匿名玩家';
 
-    // Reconnect check
+    // Reconnect check by existingUserId
     if (existingUserId) {
       const existingPlayer = room.state.players.find((p) => p.id === existingUserId);
       if (existingPlayer) {
-        existingPlayer.socketId = socketId;
-        existingPlayer.connected = true;
-        const actualMode: ViewMode =
-          existingPlayer.id === room.state.hostId && !room.state.settings.hostPlays
-            ? 'host'
-            : 'player';
-        this.socketToUser.set(socketId, {
-          roomCode,
-          userId: existingPlayer.id,
-          mode: actualMode,
-        });
-        this.broadcastRoomState(roomCode);
-        return { roomCode, userId: existingPlayer.id, mode: actualMode };
+        return this.reconnectPlayer(room, roomCode, socketId, existingPlayer);
       }
       if (existingUserId === room.state.hostId && !room.state.settings.hostPlays) {
         this.socketToUser.set(socketId, {
@@ -152,15 +183,7 @@ export class RoomManager {
       }
       const existingSpec = room.state.spectators.find((s) => s.id === existingUserId);
       if (existingSpec) {
-        existingSpec.socketId = socketId;
-        existingSpec.connected = true;
-        this.socketToUser.set(socketId, {
-          roomCode,
-          userId: existingSpec.id,
-          mode: 'spectator',
-        });
-        this.broadcastRoomState(roomCode);
-        return { roomCode, userId: existingSpec.id, mode: 'spectator' };
+        return this.reconnectSpectator(roomCode, socketId, existingSpec);
       }
     }
 
@@ -185,6 +208,13 @@ export class RoomManager {
     }
 
     if (mode === 'spectator') {
+      const sameNameSpec = room.state.spectators.find((s) => s.nickname === cleanName);
+      if (sameNameSpec) {
+        if (!sameNameSpec.connected) {
+          return this.reconnectSpectator(roomCode, socketId, sameNameSpec);
+        }
+        throw new Error('该昵称已在观战席在线，请更换昵称');
+      }
       room.state.spectators.push({
         id: userId,
         socketId,
@@ -197,7 +227,17 @@ export class RoomManager {
       return { roomCode, userId, mode: 'spectator' };
     }
 
-    // Joining as player
+    // Joining as player: check if same nickname already exists (disconnected -> reconnect, online -> reject)
+    const sameNamePlayer = room.state.players.find(
+      (p) => !p.isBot && p.nickname === cleanName
+    );
+    if (sameNamePlayer) {
+      if (!sameNamePlayer.connected) {
+        return this.reconnectPlayer(room, roomCode, socketId, sameNamePlayer);
+      }
+      throw new Error('该昵称已在线，请勿重复登录或更换其他昵称');
+    }
+
     if (room.state.phase !== 'lobby') {
       throw new Error('游戏已经开始，请以观战模式加入');
     }
@@ -257,12 +297,12 @@ export class RoomManager {
     if (!room) return;
 
     const p = room.state.players.find((pl) => pl.id === info.userId);
-    if (p) {
+    if (p && p.socketId === socketId) {
       p.connected = false;
       p.socketId = null;
     }
     const spec = room.state.spectators.find((s) => s.id === info.userId);
-    if (spec) {
+    if (spec && spec.socketId === socketId) {
       spec.connected = false;
       spec.socketId = null;
     }
