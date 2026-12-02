@@ -18,14 +18,12 @@ export type GamePhase =
 export type ViewMode = 'player' | 'host' | 'spectator';
 
 export type SkillKey =
-  | 'high_roller_boost'
+  | 'high_roller_all_in'
   | 'clairvoyant_peek'
   | 'clairvoyant_probe'
   | 'arbitrator_cut'
-  | 'arbitrator_negate'
-  | 'speculator_steal'
-  | 'speculator_siphon'
-  | 'enforcer_guard';
+  | 'arbitrator_transfer'
+  | 'speculator_siphon';
 
 export type SkillUses = Record<SkillKey, number>;
 
@@ -123,10 +121,19 @@ export interface RoomSettings {
   settlementDurationSec: number;
 }
 
+export type AdversaryMarkMode = 'none' | 'boost_100' | 'boost_50' | 'refund_bid' | 'share_20';
+
 export interface PendingDecision {
   playerId: string;
-  type: 'EXTRA_SKILL' | 'PLUNDER_50' | 'ARBITRATOR_NEGATE' | 'ADVERSARY_MARKS';
+  type: 'EXTRA_SKILL' | 'PLUNDER_50' | 'ARBITRATOR_TRANSFER' | 'ADVERSARY_MARKS';
   card: CardDef;
+  plunderOriginalTargetId?: string;
+  remainingSettlementData?: {
+    winnerId: string | null;
+    highestBid: number;
+    stolenOccurredOnAdversary: boolean;
+    plunderTargetId?: string;
+  };
 }
 
 export interface ClientRoomState {
@@ -159,33 +166,28 @@ export interface ClientRoomState {
   myRoundSelection: {
     stealTargetId: string | null;
     guardTargetId: string | null;
-    highRollerBoost: boolean;
+    highRollerAllIn: boolean;
     arbitratorCut: boolean;
-    arbitratorNegateAuto: boolean;
     speculatorSiphon: boolean;
-    adversaryMarksToSpend: number;
   } | null;
   pendingDecision: PendingDecision | null;
   pendingPlayerId: string | null;
   hostActionsView: {
     stealTargetId: string | null;
     guardTargetId: string | null;
-    highRollerBoost: boolean;
+    highRollerAllIn: boolean;
     arbitratorCut: boolean;
     speculatorSiphon: boolean;
-    adversaryMarksToSpend: number;
   } | null;
   winnerIds: string[];
   lastRoundSummary: string | null;
 }
 
 export const SKILL_NAMES: Record<SkillKey, string> = {
-  high_roller_boost: '豪出',
+  high_roller_all_in: '梭哈',
   clairvoyant_peek: '洞悉',
   clairvoyant_probe: '探底',
   arbitrator_cut: '平裁',
-  arbitrator_negate: '抵消',
-  speculator_steal: '偷盗',
+  arbitrator_transfer: '转移',
   speculator_siphon: '截利',
-  enforcer_guard: '约束',
 };

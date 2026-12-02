@@ -946,10 +946,9 @@ export class RoomManager {
       ? {
           stealTargetId: state.roundActions.stealTargetId,
           guardTargetId: state.roundActions.guardTargetId,
-          highRollerBoost: state.roundActions.highRollerBoost,
+          highRollerAllIn: state.roundActions.highRollerAllIn,
           arbitratorCut: state.roundActions.arbitratorCut,
           speculatorSiphon: state.roundActions.speculatorSiphon,
-          adversaryMarksToSpend: state.roundActions.adversaryMarksToSpend,
         }
       : null;
 
@@ -961,16 +960,12 @@ export class RoomManager {
             selfPlayer.role === 'speculator' ? state.roundActions.stealTargetId : null,
           guardTargetId:
             selfPlayer.role === 'enforcer' ? state.roundActions.guardTargetId : null,
-          highRollerBoost:
-            selfPlayer.role === 'high_roller' ? state.roundActions.highRollerBoost : false,
+          highRollerAllIn:
+            selfPlayer.role === 'high_roller' ? state.roundActions.highRollerAllIn : false,
           arbitratorCut:
             selfPlayer.role === 'arbitrator' ? state.roundActions.arbitratorCut : false,
-          arbitratorNegateAuto:
-            selfPlayer.role === 'arbitrator' ? state.roundActions.arbitratorNegateAuto : false,
           speculatorSiphon:
             selfPlayer.role === 'speculator' ? state.roundActions.speculatorSiphon : false,
-          adversaryMarksToSpend:
-            selfPlayer.role === 'adversary' ? state.roundActions.adversaryMarksToSpend : 0,
         }
       : null;
 

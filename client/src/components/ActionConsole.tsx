@@ -32,22 +32,18 @@ export const ActionConsole: React.FC<ActionConsoleProps> = ({
   const maxChips = self?.chips ?? 0;
 
   const [bidAmount, setBidAmount] = useState(0);
-  const [highRollerBoost, setHighRollerBoost] = useState(false);
+  const [highRollerAllIn, setHighRollerAllIn] = useState(false);
   const [arbitratorCut, setArbitratorCut] = useState(false);
-  const [arbitratorNegateAuto, setArbitratorNegateAuto] = useState(false);
   const [speculatorSiphon, setSpeculatorSiphon] = useState(false);
-  const [adversaryMarks, setAdversaryMarks] = useState(0);
   const [busy, setBusy] = useState(false);
 
   // Reset bidding inputs whenever entering a new round/bidding phase
   useEffect(() => {
     if (room.phase === 'bidding') {
       setBidAmount(self?.submittedBid ?? 0);
-      setHighRollerBoost(room.myRoundSelection?.highRollerBoost ?? false);
+      setHighRollerAllIn(room.myRoundSelection?.highRollerAllIn ?? false);
       setArbitratorCut(room.myRoundSelection?.arbitratorCut ?? false);
-      setArbitratorNegateAuto(room.myRoundSelection?.arbitratorNegateAuto ?? false);
       setSpeculatorSiphon(room.myRoundSelection?.speculatorSiphon ?? false);
-      setAdversaryMarks(room.myRoundSelection?.adversaryMarksToSpend ?? 0);
     }
   }, [room.phase, room.round]);
 
@@ -243,7 +239,7 @@ export const ActionConsole: React.FC<ActionConsoleProps> = ({
             )}
             {room.myIntelSecret.probedPlayers.map((pr) => (
               <div key={pr.playerId} className="text-sky-300">
-                🔍 【探底】{pr.seat}号({pr.nickname}) 当前剩余筹码：{pr.chips} 枚
+                🔍 【探底】{pr.seat}号({pr.nickname}) 当前剩余筹码：{pr.chips} 枚（你额外获得 +{Math.floor(pr.chips * 0.2)} 筹码）
               </div>
             ))}
           </div>
@@ -293,11 +289,11 @@ export const ActionConsole: React.FC<ActionConsoleProps> = ({
           </div>
         )}
 
-        {self.role === 'speculator' && self.skills && (
+        {self.role === 'speculator' && (
           <div className="space-y-1.5">
             <div className="text-xs text-zinc-300 flex items-center justify-between">
               <span>
-                🦊 选择本轮【偷盗】目标（剩 {self.skills.speculator_steal} 次，不可连续两轮偷同一人）：
+                🦊 选择本轮【偷盗】目标（每轮偷取 10% 筹码，不可连续两轮偷同一人）：
               </span>
               {room.myRoundSelection?.stealTargetId && (
                 <button
@@ -315,7 +311,7 @@ export const ActionConsole: React.FC<ActionConsoleProps> = ({
                 return (
                   <button
                     key={target.id}
-                    disabled={busy || self.skills!.speculator_steal <= 0 || isCooldown}
+                    disabled={busy || isCooldown}
                     title={isCooldown ? '不可连续两轮对同一人发动偷盗' : ''}
                     onClick={() =>
                       run(() => emitAck('game:setSteal', { targetId: target.id }))
@@ -335,11 +331,11 @@ export const ActionConsole: React.FC<ActionConsoleProps> = ({
           </div>
         )}
 
-        {self.role === 'enforcer' && self.skills && (
+        {self.role === 'enforcer' && (
           <div className="space-y-1.5">
             <div className="text-xs text-zinc-300 flex items-center justify-between">
               <span>
-                🛡️ 选择本轮【约束】看管目标（剩 {self.skills.enforcer_guard} 次，不可连续两轮看管同一人）：
+                🛡️ 选择本轮【看管】目标（每轮可用，不可连续两轮看管同一人，捕获偷盗者罚其 15 筹码给你）：
               </span>
               {room.myRoundSelection?.guardTargetId && (
                 <button
@@ -357,7 +353,7 @@ export const ActionConsole: React.FC<ActionConsoleProps> = ({
                 return (
                   <button
                     key={target.id}
-                    disabled={busy || self.skills!.enforcer_guard <= 0 || isCooldown}
+                    disabled={busy || isCooldown}
                     title={isCooldown ? '不可连续两轮看管同一人' : ''}
                     onClick={() =>
                       run(() => emitAck('game:setGuard', { targetId: target.id }))
@@ -460,51 +456,47 @@ export const ActionConsole: React.FC<ActionConsoleProps> = ({
         {/* Phase 2 Role Skill Toggles */}
         <div className="flex flex-wrap items-center gap-2 pt-1">
           {self.role === 'high_roller' && self.skills && (
+            <>
+              <button
+                type="button"
+                disabled={self.skills.high_roller_all_in <= 0 || maxChips <= 0}
+                onClick={() => {
+                  const next = !highRollerAllIn;
+                  setHighRollerAllIn(next);
+                  if (next) setBidAmount(maxChips);
+                }}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-semibold transition ${
+                  highRollerAllIn
+                    ? 'bg-red-500 text-white border-red-400'
+                    : 'bg-zinc-900 border-zinc-700 text-zinc-300'
+                } disabled:opacity-40`}
+              >
+                <Flame className="w-3.5 h-3.5" />
+                发动【梭哈】All-in（剩 {self.skills.high_roller_all_in} 次 · 赢则不扣筹码且收益+100%）
+              </button>
+              {!highRollerAllIn && bidAmount >= 10 && (
+                <span className="inline-flex items-center gap-1 text-[11px] text-amber-300 bg-amber-500/10 border border-amber-500/30 rounded-lg px-2 py-1">
+                  <Zap className="w-3 h-3" />
+                  出价≥10 将自动触发【狂赌】正向收益+60%
+                </span>
+              )}
+            </>
+          )}
+
+          {self.role === 'arbitrator' && self.skills && (
             <button
               type="button"
-              disabled={self.skills.high_roller_boost <= 0 || bidAmount < 10}
-              onClick={() => setHighRollerBoost((v) => !v)}
-              title={bidAmount < 10 ? '需出价 ≥ 10 才可触发【豪出】' : ''}
+              disabled={self.skills.arbitrator_cut <= 0}
+              onClick={() => setArbitratorCut((v) => !v)}
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-semibold transition ${
-                highRollerBoost && bidAmount >= 10
+                arbitratorCut
                   ? 'bg-amber-500 text-zinc-950 border-amber-400'
                   : 'bg-zinc-900 border-zinc-700 text-zinc-300'
               } disabled:opacity-40`}
             >
-              <Zap className="w-3.5 h-3.5" />
-              发动【豪出】（剩 {self.skills.high_roller_boost} 次 · 需出价≥10）
+              <Swords className="w-3.5 h-3.5" />
+              发动【平裁】强制扣除本轮收益者30%（剩 {self.skills.arbitrator_cut} 次）
             </button>
-          )}
-
-          {self.role === 'arbitrator' && self.skills && (
-            <>
-              <button
-                type="button"
-                disabled={self.skills.arbitrator_cut <= 0}
-                onClick={() => setArbitratorCut((v) => !v)}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-semibold transition ${
-                  arbitratorCut
-                    ? 'bg-amber-500 text-zinc-950 border-amber-400'
-                    : 'bg-zinc-900 border-zinc-700 text-zinc-300'
-                } disabled:opacity-40`}
-              >
-                <Swords className="w-3.5 h-3.5" />
-                发动【平裁】削弱50%（剩 {self.skills.arbitrator_cut} 次）
-              </button>
-              <button
-                type="button"
-                disabled={self.skills.arbitrator_negate <= 0}
-                onClick={() => setArbitratorNegateAuto((v) => !v)}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-semibold transition ${
-                  arbitratorNegateAuto
-                    ? 'bg-emerald-500 text-zinc-950 border-emerald-400'
-                    : 'bg-zinc-900 border-zinc-700 text-zinc-300'
-                } disabled:opacity-40`}
-              >
-                <Shield className="w-3.5 h-3.5" />
-                预设【抵消】负面卡（剩 {self.skills.arbitrator_negate} 次）
-              </button>
-            </>
           )}
 
           {self.role === 'speculator' && self.skills && (
@@ -519,28 +511,8 @@ export const ActionConsole: React.FC<ActionConsoleProps> = ({
               } disabled:opacity-40`}
             >
               <Sparkles className="w-3.5 h-3.5" />
-              发动【截利】抽成40%（剩 {self.skills.speculator_siphon} 次）
+              发动【截利】偷取30%效果筹码（剩 {self.skills.speculator_siphon} 次）
             </button>
-          )}
-
-          {self.role === 'adversary' && (self.marks ?? 0) > 0 && (
-            <div className="flex items-center gap-2 bg-zinc-900 border border-orange-500/40 rounded-xl px-3 py-1.5 text-xs">
-              <Flame className="w-3.5 h-3.5 text-orange-400" />
-              <span className="text-orange-200">预设消耗厄难印记：</span>
-              <input
-                type="number"
-                min={0}
-                max={self.marks ?? 0}
-                value={adversaryMarks}
-                onChange={(e) =>
-                  setAdversaryMarks(
-                    Math.max(0, Math.min(self.marks ?? 0, Math.floor(Number(e.target.value) || 0)))
-                  )
-                }
-                className="w-12 bg-zinc-800 border border-zinc-700 rounded px-1.5 py-0.5 text-center font-mono text-orange-300"
-              />
-              <span className="text-zinc-400">/ {self.marks} 枚</span>
-            </div>
           )}
 
           <button
@@ -548,13 +520,11 @@ export const ActionConsole: React.FC<ActionConsoleProps> = ({
             onClick={() =>
               run(() =>
                 emitAck('game:submitBid', {
-                  amount: bidAmount,
+                  amount: highRollerAllIn ? maxChips : bidAmount,
                   options: {
-                    highRollerBoost: highRollerBoost && bidAmount >= 10,
+                    highRollerAllIn,
                     arbitratorCut,
-                    arbitratorNegateAuto,
                     speculatorSiphon,
-                    adversaryMarksToSpend: adversaryMarks,
                   },
                 })
               )

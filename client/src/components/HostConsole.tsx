@@ -27,7 +27,7 @@ export const HostConsole: React.FC<HostConsoleProps> = ({
 }) => {
   const [targetId, setTargetId] = useState(room.players[0]?.id ?? '');
   const [chipDelta, setChipDelta] = useState(0);
-  const [skillKey, setSkillKey] = useState<SkillKey>('high_roller_boost');
+  const [skillKey, setSkillKey] = useState<SkillKey>('high_roller_all_in');
   const [skillDelta, setSkillDelta] = useState(0);
 
   const run = async (fn: () => Promise<unknown>) => {
@@ -165,11 +165,11 @@ export const HostConsole: React.FC<HostConsoleProps> = ({
                   ?.nickname ?? '无'}
               </span>
               <span>
-                约束目标：
+                看管目标：
                 {room.players.find((p) => p.id === room.hostActionsView?.guardTargetId)
                   ?.nickname ?? '无'}
               </span>
-              {room.hostActionsView.highRollerBoost && <span className="text-amber-300">豪出已勾选</span>}
+              {room.hostActionsView.highRollerAllIn && <span className="text-amber-300">梭哈已勾选</span>}
               {room.hostActionsView.arbitratorCut && <span className="text-amber-300">平裁已勾选</span>}
               {room.hostActionsView.speculatorSiphon && <span className="text-amber-300">截利已勾选</span>}
             </div>

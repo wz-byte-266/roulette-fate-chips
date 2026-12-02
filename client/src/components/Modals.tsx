@@ -9,7 +9,6 @@ export const SpecialChoiceModal: React.FC<{
 }> = ({ room, onError }) => {
   const pending = room.pendingDecision;
   const self = room.players.find((p) => p.id === room.viewerId);
-  const [marks, setMarks] = useState(1);
   const [busy, setBusy] = useState(false);
 
   if (room.phase !== 'special_choice' || !pending || pending.playerId !== room.viewerId || !self) {
@@ -85,59 +84,117 @@ export const SpecialChoiceModal: React.FC<{
           </div>
         )}
 
-        {pending.type === 'ARBITRATOR_NEGATE' && (
+        {pending.type === 'ARBITRATOR_TRANSFER' && (
           <div className="space-y-3">
             <p className="text-xs text-zinc-300">
-              你拍到了负面馈赠【{pending.card.label}】！是否消耗 1 次【抵消】（剩余 {self.skills?.arbitrator_negate ?? 0} 次）完全免疫本次扣分？
+              {pending.card.type === 'PLUNDER_50'
+                ? `你成为了【${pending.card.label}】的掠夺目标！`
+                : `你拍到了负面馈赠【${pending.card.label}】！`}
+              是否消耗 1 次【转移】（剩余 {self.skills?.arbitrator_transfer ?? 0} 次）将其转移给其他玩家？
             </p>
-            <div className="flex gap-2">
-              <button
-                disabled={busy}
-                onClick={() => submit({ negate: true })}
-                className="flex-1 py-2.5 rounded-xl bg-emerald-500 text-zinc-950 font-bold text-xs hover:bg-emerald-400 flex items-center justify-center gap-1.5"
-              >
-                <Shield className="w-4 h-4" />
-                发动【抵消】免疫
-              </button>
-              <button
-                disabled={busy}
-                onClick={() => submit({ negate: false })}
-                className="flex-1 py-2.5 rounded-xl bg-zinc-800 text-zinc-300 font-semibold text-xs hover:bg-zinc-700"
-              >
-                保留次数，承受扣分
-              </button>
-            </div>
-          </div>
-        )}
-
-        {pending.type === 'ADVERSARY_MARKS' && (
-          <div className="space-y-3">
-            <p className="text-xs text-zinc-300">
-              恭喜拍得正向馈赠【{pending.card.label}】！你当前拥有 {self.marks ?? 0} 枚【厄难印记】，每消耗 1 枚可使本次馈赠效果 +50%。
-            </p>
-            <div className="flex items-center gap-3">
-              <Flame className="w-4 h-4 text-orange-400" />
-              <input
-                type="range"
-                min={0}
-                max={self.marks ?? 0}
-                value={marks}
-                onChange={(e) => setMarks(Number(e.target.value))}
-                className="flex-1 accent-orange-500"
-              />
-              <span className="font-mono text-sm font-bold text-orange-300">
-                {marks} 枚 (+{marks * 50}%)
-              </span>
+            <div className="grid grid-cols-2 gap-2">
+              {aliveOthers
+                .filter(
+                  (p) =>
+                    pending.card.type !== 'PLUNDER_50' ||
+                    p.id !== pending.remainingSettlementData?.winnerId
+                )
+                .map((p) => (
+                  <button
+                    key={p.id}
+                    disabled={busy}
+                    onClick={() => submit({ transferTargetId: p.id })}
+                    className="px-3 py-2 rounded-xl bg-zinc-900 hover:bg-emerald-500/20 border border-emerald-500/40 text-xs font-semibold text-zinc-100 transition flex items-center justify-center gap-1.5"
+                  >
+                    <Shield className="w-3.5 h-3.5 text-emerald-400" />
+                    转移给 {p.seat}号 {p.nickname}
+                  </button>
+                ))}
             </div>
             <button
               disabled={busy}
-              onClick={() => submit({ marksToSpend: marks })}
-              className="w-full py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 text-zinc-950 font-extrabold text-xs"
+              onClick={() => submit({ transferTargetId: null })}
+              className="w-full py-2.5 rounded-xl bg-zinc-800 text-zinc-300 font-semibold text-xs hover:bg-zinc-700"
             >
-              确认消耗 {marks} 枚印记并结算
+              保留次数，自己承受
             </button>
           </div>
         )}
+
+        {pending.type === 'ADVERSARY_MARKS' && (() => {
+          const isWinner = pending.remainingSettlementData?.winnerId === self.id;
+          const hasWinner = Boolean(pending.remainingSettlementData?.winnerId);
+          const isPositive =
+            pending.card.category === 'positive_add' ||
+            pending.card.category === 'positive_mul';
+          const myBid = self.submittedBid ?? 0;
+          const myMarks = self.marks ?? 0;
+
+          return (
+            <div className="space-y-3">
+              <p className="text-xs text-zinc-300">
+                本轮馈赠为【{pending.card.label}】，你当前拥有{' '}
+                <span className="text-orange-300 font-bold">{myMarks} 枚【印记】</span>
+                （不可叠加），请选择是否消耗印记：
+              </p>
+              <div className="space-y-2">
+                {isWinner && isPositive && (
+                  <>
+                    <button
+                      disabled={busy || myMarks < 3}
+                      onClick={() => submit({ adversaryMarkMode: 'boost_100' })}
+                      className="w-full py-2.5 px-3 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 text-zinc-950 font-extrabold text-xs disabled:opacity-40 flex items-center justify-between"
+                    >
+                      <span className="flex items-center gap-1.5">
+                        <Flame className="w-4 h-4" />
+                        消耗 3 枚：本次收益 +100%（翻倍）
+                      </span>
+                      <span className="font-mono">3 枚</span>
+                    </button>
+                    <button
+                      disabled={busy || myMarks < 1}
+                      onClick={() => submit({ adversaryMarkMode: 'boost_50' })}
+                      className="w-full py-2.5 px-3 rounded-xl bg-orange-500/20 border border-orange-400/50 text-orange-200 font-bold text-xs disabled:opacity-40 flex items-center justify-between"
+                    >
+                      <span>消耗 1 枚：本次馈赠收益 +50%</span>
+                      <span className="font-mono">1 枚</span>
+                    </button>
+                  </>
+                )}
+
+                {!isWinner && hasWinner && isPositive && (
+                  <button
+                    disabled={busy || myMarks < 2}
+                    onClick={() => submit({ adversaryMarkMode: 'share_20' })}
+                    className="w-full py-2.5 px-3 rounded-xl bg-amber-500/20 border border-amber-400/50 text-amber-200 font-bold text-xs disabled:opacity-40 flex items-center justify-between"
+                  >
+                    <span>消耗 2 枚：获得不属于自己馈赠的 20% 收益（对方不扣除）</span>
+                    <span className="font-mono">2 枚</span>
+                  </button>
+                )}
+
+                {myBid > 0 && (
+                  <button
+                    disabled={busy || myMarks < 1}
+                    onClick={() => submit({ adversaryMarkMode: 'refund_bid' })}
+                    className="w-full py-2.5 px-3 rounded-xl bg-sky-500/20 border border-sky-400/50 text-sky-200 font-bold text-xs disabled:opacity-40 flex items-center justify-between"
+                  >
+                    <span>消耗 1 枚：挽回本轮出价损失的 {myBid} 筹码</span>
+                    <span className="font-mono">1 枚</span>
+                  </button>
+                )}
+
+                <button
+                  disabled={busy}
+                  onClick={() => submit({ adversaryMarkMode: 'none' })}
+                  className="w-full py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-300 font-semibold text-xs"
+                >
+                  暂不消耗印记，直接结算
+                </button>
+              </div>
+            </div>
+          );
+        })()}
       </div>
     </div>
   );
@@ -244,13 +301,13 @@ export const RulesModal: React.FC<{ open: boolean; onClose: () => void }> = ({
 }) => {
   if (!open) return null;
   const roles = [
-    { name: '1. 逐利者', desc: '【复利(被动)】出价0结算+3筹码；【清场收益(被动)】场上每淘汰1名其他玩家立刻+20筹码。' },
-    { name: '2. 豪客', desc: '【豪出(2次)】出价≥10且拿下正向数值/倍率卡时，馈赠效果额外+50%（如+20变+30，×2变×3）。' },
-    { name: '3. 窥命师', desc: '【洞悉(5次)】前置阶段私密查看本轮隐藏馈赠；【探底(2次)】前置阶段私密查看1名玩家剩余筹码。' },
-    { name: '4. 制衡者', desc: '【平裁(1次)】出价阶段削弱本轮正向馈赠50%；【抵消(1次)】拍到负面卡时可完全抵消扣分。' },
-    { name: '5. 投机者(小偷)', desc: '【偷盗(5次)】前置偷取目标扣费后剩余筹码的10%（不可连偷同一人）；【截利(2次)】抽走本轮正向馈赠获胜者40%收益。' },
-    { name: '6. 逆命者', desc: '【厄积】出价>0未拍到/吃到负面卡/被偷盗均得1枚印记；拍下正向卡可消耗N枚印记，每枚效果+50%。' },
-    { name: '7. 执筹官(保安)', desc: '【筹衡(被动)】任意玩家拿倍率卡时获其净收益15%系统奖励；【约束(2次)】看管1人，若小偷偷盗该目标则失败并罚扣8筹码。' },
+    { name: '1. 逐利者', desc: '【复利】未参与出价额外+5筹码；【被动1】当轮无人出价额外+10筹码；【被动2】每当一人破产额外+20筹码。' },
+    { name: '2. 豪赌客', desc: '【狂赌(被动)】单轮出价≥10且拿下馈赠，正向收益额外+60%；【梭哈(1次)】出价所有筹码，若拿下馈赠则不扣除筹码且收益+100%（不与狂赌叠加）。' },
+    { name: '3. 窥命师', desc: '【洞悉(3次)】查看本轮随机馈赠效果；【探底(2次)】查看一名玩家剩余筹码并额外获得他20%筹码（对方不扣除）。' },
+    { name: '4. 制衡者', desc: '【抽衡(被动)】出价结束后收获其他玩家总出价筹码的50%；【平裁(1次)】指定本轮收益者强制扣除30%；【转移(1次)】将负面馈赠（含掠夺卡）转移给一名玩家。' },
+    { name: '5. 投机者(小偷)', desc: '【截利(1次)】锁定本轮收益者偷取其效果筹码的30%；【偷盗(每轮)】选1人偷10%筹码，不能连续两轮偷同一人。' },
+    { name: '6. 逆命者', desc: '【印记】开局拥有5枚（不可叠加）。消耗3枚：本次收益+100%；消耗1枚（二选一）：本次馈赠收益+50% 或 挽回本轮出价损失；消耗2枚：获得他人馈赠的20%收益（对方不扣除）。' },
+    { name: '7. 执筹官(保安)', desc: '【筹衡(被动)】有人拿到倍率馈赠(×2/×3/×5)结算后获其收益20%；【看管(每轮)】指定1人看管（不能连续两轮同一人），目标不会被偷，捕获小偷罚15筹码给你，不足15直接破产。' },
   ];
 
   return (

@@ -11,7 +11,6 @@ export type CardType =
   | 'ADD_15'
   | 'ADD_20'
   | 'SUB_10'
-  | 'SUB_15'
   | 'SUB_20'
   | 'DIV_2'
   | 'MUL_2'
@@ -43,24 +42,20 @@ export type GamePhase =
 export type ViewMode = 'player' | 'host' | 'spectator';
 
 export type SkillKey =
-  | 'high_roller_boost'   // 豪出 (2)
-  | 'clairvoyant_peek'    // 洞悉 (5)
+  | 'high_roller_all_in'  // 梭哈 (1)
+  | 'clairvoyant_peek'    // 洞悉 (3)
   | 'clairvoyant_probe'   // 探底 (2)
   | 'arbitrator_cut'      // 平裁 (1)
-  | 'arbitrator_negate'   // 抵消 (1)
-  | 'speculator_steal'    // 偷盗 (5)
-  | 'speculator_siphon'   // 截利 (2)
-  | 'enforcer_guard';     // 约束 (2)
+  | 'arbitrator_transfer' // 转移 (1)
+  | 'speculator_siphon';  // 截利 (1)
 
 export interface SkillUses {
-  high_roller_boost: number;
+  high_roller_all_in: number;
   clairvoyant_peek: number;
   clairvoyant_probe: number;
   arbitrator_cut: number;
-  arbitrator_negate: number;
-  speculator_steal: number;
+  arbitrator_transfer: number;
   speculator_siphon: number;
-  enforcer_guard: number;
 }
 
 export interface PlayerState {
@@ -96,28 +91,30 @@ export interface RoundActions {
   bids: Record<string, number>; // playerId -> amount (>= 0)
   bidSubmitted: Record<string, boolean>;
 
-  highRollerBoost: boolean;
+  highRollerAllIn: boolean;
   arbitratorCut: boolean;
-  arbitratorNegateAuto: boolean;
   speculatorSiphon: boolean;
-  adversaryMarksToSpend: number;
 }
 
 export type PendingModalType =
   | 'EXTRA_SKILL'
   | 'PLUNDER_50'
-  | 'ARBITRATOR_NEGATE'
+  | 'ARBITRATOR_TRANSFER'
   | 'ADVERSARY_MARKS';
+
+export type AdversaryMarkMode = 'none' | 'boost_100' | 'boost_50' | 'refund_bid' | 'share_20';
 
 export interface PendingDecision {
   playerId: string;
   type: PendingModalType;
   card: CardDef;
+  plunderOriginalTargetId?: string;
   // Remaining context needed to resume settlement
   remainingSettlementData: {
-    winnerId: string;
+    winnerId: string | null;
     highestBid: number;
     stolenOccurredOnAdversary: boolean;
+    plunderTargetId?: string;
   };
 }
 

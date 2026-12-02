@@ -38,7 +38,7 @@ export function decideBotIntelActions(
     }
   }
 
-  if (bot.role === 'speculator' && bot.skills.speculator_steal > 0) {
+  if (bot.role === 'speculator') {
     const candidates = aliveOthers.filter((p) => p.id !== bot.lastStealTargetId);
     if (candidates.length > 0 && Math.random() < 0.75) {
       // Prefer richer targets
@@ -48,7 +48,7 @@ export function decideBotIntelActions(
     }
   }
 
-  if (bot.role === 'enforcer' && bot.skills.enforcer_guard > 0) {
+  if (bot.role === 'enforcer') {
     const candidates = state.players.filter(
       (p) => p.alive && p.id !== bot.lastGuardTargetId
     );
@@ -76,19 +76,25 @@ export function decideBotBid(
   const maxSafe = Math.max(1, Math.floor(bot.chips * 0.45));
 
   if (bot.role === 'profiteer') {
-    if (Math.random() < 0.45) {
-      amount = 0; // Trigger 复利 +3
+    if (Math.random() < 0.55) {
+      amount = 0; // Trigger 复利 +5
     } else {
       amount = 1 + Math.floor(Math.random() * Math.min(bot.chips, 8));
     }
   } else if (
     bot.role === 'high_roller' &&
-    bot.skills.high_roller_boost > 0 &&
+    bot.skills.high_roller_all_in > 0 &&
+    bot.chips >= 10 &&
+    Math.random() < 0.18
+  ) {
+    amount = bot.chips;
+    options.highRollerAllIn = true;
+  } else if (
+    bot.role === 'high_roller' &&
     bot.chips >= 10 &&
     Math.random() < 0.45
   ) {
     amount = 10 + Math.floor(Math.random() * Math.min(bot.chips - 10 + 1, 7));
-    options.highRollerBoost = true;
   } else {
     if (Math.random() < 0.2) {
       amount = 0;
@@ -101,17 +107,10 @@ export function decideBotBid(
     if (bot.skills.arbitrator_cut > 0 && Math.random() < 0.25) {
       options.arbitratorCut = true;
     }
-    if (bot.skills.arbitrator_negate > 0) {
-      options.arbitratorNegateAuto = true;
-    }
   }
 
   if (bot.role === 'speculator' && bot.skills.speculator_siphon > 0 && Math.random() < 0.4) {
     options.speculatorSiphon = true;
-  }
-
-  if (bot.role === 'adversary' && bot.marks > 0 && amount >= 4) {
-    options.adversaryMarksToSpend = Math.min(bot.marks, 2);
   }
 
   amount = Math.max(0, Math.min(bot.chips, Math.floor(amount)));
@@ -133,11 +132,35 @@ export function decideBotSpecialChoice(
       .sort((a, b) => b.chips - a.chips);
     return { targetId: others[0]?.id };
   }
-  if (pending.type === 'ARBITRATOR_NEGATE') {
-    return { negate: true };
+  if (pending.type === 'ARBITRATOR_TRANSFER') {
+    const winnerId = pending.remainingSettlementData.winnerId;
+    const candidates = state.players
+      .filter(
+        (p) =>
+          p.alive &&
+          p.id !== bot.id &&
+          (pending.card.type !== 'PLUNDER_50' || p.id !== winnerId)
+      )
+      .sort((a, b) => b.chips - a.chips);
+    return { transferTargetId: candidates[0]?.id ?? null };
   }
   if (pending.type === 'ADVERSARY_MARKS') {
-    return { marksToSpend: Math.min(bot.marks, 2) };
+    const winnerId = pending.remainingSettlementData.winnerId;
+    const isPositive =
+      pending.card.category === 'positive_add' || pending.card.category === 'positive_mul';
+    const advBid = state.roundActions.bids[bot.id] ?? 0;
+    if (winnerId === bot.id && isPositive) {
+      if (bot.marks >= 3) return { adversaryMarkMode: 'boost_100' };
+      if (bot.marks >= 1) return { adversaryMarkMode: 'boost_50' };
+    } else {
+      if (winnerId && isPositive && bot.marks >= 2) {
+        return { adversaryMarkMode: 'share_20' };
+      }
+      if (advBid > 0 && bot.marks >= 1) {
+        return { adversaryMarkMode: 'refund_bid' };
+      }
+    }
+    return { adversaryMarkMode: 'none' };
   }
   return {};
 }

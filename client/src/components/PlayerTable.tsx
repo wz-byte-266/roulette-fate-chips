@@ -166,7 +166,7 @@ export const PlayerTable: React.FC<PlayerTableProps> = ({
                   {p.role === 'adversary' && p.marks !== null && (
                     <div className="flex items-center gap-1 text-[11px] text-orange-300">
                       <Flame className="w-3.5 h-3.5 text-orange-400" />
-                      <span>厄难印记：{p.marks} 枚</span>
+                      <span>印记：{p.marks} 枚</span>
                     </div>
                   )}
 
