@@ -18,7 +18,6 @@ import {
   BidSubmissionOptions,
   createEmptyRoundActions,
   createInitialGameState,
-  enterBiddingPhase,
   finishGame,
   resolveSpecialDecision,
   setGuardTarget,
@@ -430,8 +429,8 @@ export class RoomManager {
 
   public hostEndPhaseEarly(socketId: string) {
     const { room, userId, roomCode } = this.getUserContext(socketId);
-    if (room.state.hostId !== userId) throw new Error('仅房主可提前结束阶段');
-    this.addLog(room, 'host_audit', `⏩ 房主提前结束了当前阶段`);
+    if (room.state.hostId !== userId) throw new Error('仅房主可推进阶段');
+    this.addLog(room, 'host_audit', `⏩ 主持人手动推进了当前阶段`);
     this.advancePhaseOnTimeout(roomCode);
   }
 
@@ -600,11 +599,7 @@ export class RoomManager {
     const { room, userId, roomCode } = this.getUserContext(socketId);
     const res = submitBid(room.state, userId, amount, options);
     room.state = res.state;
-    if (res.allAliveSubmitted) {
-      this.enterSettlementPhase(roomCode);
-    } else {
-      this.broadcastRoomState(roomCode);
-    }
+    this.broadcastRoomState(roomCode);
   }
 
   public playerResolveSpecial(socketId: string, payload: SpecialDecisionPayload) {
@@ -696,17 +691,11 @@ export class RoomManager {
     if (!room) return;
     this.clearTimers(room);
 
-    const { phase, phaseEndsAt } = room.state;
+    const { phase } = room.state;
     if (phase === 'lobby' || phase === 'finished') return;
 
-    if (phaseEndsAt) {
-      this.scheduleTimerOnly(roomCode, Math.max(500, phaseEndsAt - Date.now()));
-    }
-
-    if (phase === 'intel') {
-      this.runBotIntel(roomCode);
-    } else if (phase === 'bidding') {
-      this.runBotBidding(roomCode);
+    if (phase === 'bidding') {
+      this.runBotRoundActions(roomCode);
     } else if (phase === 'special_choice' && room.state.pendingDecision) {
       const targetPlayer = room.state.players.find(
         (p) => p.id === room.state.pendingDecision!.playerId
@@ -724,13 +713,8 @@ export class RoomManager {
     }
   }
 
-  private scheduleTimerOnly(roomCode: string, ms: number) {
-    const room = this.rooms.get(roomCode);
-    if (!room) return;
-    if (room.phaseTimer) clearTimeout(room.phaseTimer);
-    room.phaseTimer = setTimeout(() => {
-      this.advancePhaseOnTimeout(roomCode);
-    }, ms);
+  private scheduleTimerOnly(_roomCode: string, _ms: number) {
+    // 已取消时间限制，由主持人手动推进
   }
 
   private advancePhaseOnTimeout(roomCode: string) {
@@ -739,16 +723,10 @@ export class RoomManager {
     this.clearTimers(room);
 
     const { phase } = room.state;
-    if (phase === 'intel') {
-      const out = enterBiddingPhase(room.state);
-      room.state = out.state;
-      room.logs.push(...out.logs);
-      this.schedulePhaseLifecycle(roomCode);
-      this.broadcastRoomState(roomCode);
-    } else if (phase === 'bidding') {
+    if (phase === 'bidding') {
       this.enterSettlementPhase(roomCode);
     } else if (phase === 'special_choice' && room.state.pendingDecision) {
-      // 超时自动做默认决策
+      // 主持人跳过时自动做默认决策
       const pending = room.state.pendingDecision;
       const p = room.state.players.find((pl) => pl.id === pending.playerId);
       const fallback = p
@@ -793,14 +771,14 @@ export class RoomManager {
     this.broadcastRoomState(roomCode);
   }
 
-  private runBotIntel(roomCode: string) {
+  private runBotRoundActions(roomCode: string) {
     const room = this.rooms.get(roomCode);
     if (!room) return;
     const bots = room.state.players.filter((p) => p.isBot && p.alive);
     bots.forEach((bot, idx) => {
       const t = setTimeout(() => {
         const r = this.rooms.get(roomCode);
-        if (!r || r.state.phase !== 'intel') return;
+        if (!r || r.state.phase !== 'bidding') return;
         const freshBot = r.state.players.find((p) => p.id === bot.id);
         if (!freshBot || !freshBot.alive) return;
         const dec = decideBotIntelActions(r.state, freshBot);
@@ -817,34 +795,16 @@ export class RoomManager {
           if (dec.guardTargetId) {
             r.state = setGuardTarget(r.state, freshBot.id, dec.guardTargetId);
           }
-          this.broadcastRoomState(roomCode);
         } catch {
           // ignore invalid bot edge cases
         }
-      }, 900 + idx * 250);
-      room.botTimers.push(t);
-    });
-  }
-
-  private runBotBidding(roomCode: string) {
-    const room = this.rooms.get(roomCode);
-    if (!room) return;
-    const bots = room.state.players.filter((p) => p.isBot && p.alive);
-    bots.forEach((bot, idx) => {
-      const t = setTimeout(() => {
-        const r = this.rooms.get(roomCode);
-        if (!r || r.state.phase !== 'bidding') return;
-        const freshBot = r.state.players.find((p) => p.id === bot.id);
-        if (!freshBot || !freshBot.alive) return;
-        const { amount, options } = decideBotBid(r.state, freshBot);
-        const res = submitBid(r.state, freshBot.id, amount, options);
+        const latestBot = r.state.players.find((p) => p.id === bot.id);
+        if (!latestBot || !latestBot.alive) return;
+        const { amount, options } = decideBotBid(r.state, latestBot);
+        const res = submitBid(r.state, latestBot.id, amount, options);
         r.state = res.state;
-        if (res.allAliveSubmitted) {
-          this.enterSettlementPhase(roomCode);
-        } else {
-          this.broadcastRoomState(roomCode);
-        }
-      }, 1100 + idx * 280);
+        this.broadcastRoomState(roomCode);
+      }, 900 + idx * 250);
       room.botTimers.push(t);
     });
   }

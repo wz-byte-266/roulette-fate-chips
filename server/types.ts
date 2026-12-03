@@ -33,10 +33,9 @@ export interface CardDef {
 
 export type GamePhase =
   | 'lobby'          // 大厅等待
-  | 'intel'          // 阶段1：情报与密谈 (90s)
-  | 'bidding'        // 阶段2：静默出价 (45s)
-  | 'special_choice' // 阶段3a：特殊卡/弹窗选择 (20s)
-  | 'settlement'     // 阶段3b：结算播报展示 (6s)
+  | 'bidding'        // 行动与暗拍阶段（合并情报与出价，无时间限制，主持人手动推进）
+  | 'special_choice' // 特殊卡/弹窗选择
+  | 'settlement'     // 结算播报展示
   | 'finished';      // 游戏结束
 
 export type ViewMode = 'player' | 'host' | 'spectator';
@@ -111,10 +110,17 @@ export interface PendingDecision {
   plunderOriginalTargetId?: string;
   // Remaining context needed to resume settlement
   remainingSettlementData: {
-    winnerId: string | null;
+    winnerIds: string[];
     highestBid: number;
     stolenOccurredOnAdversary: boolean;
     plunderTargetId?: string;
+    currentTargetWinnerId?: string;
+    pendingWinnerQueue?: string[];
+    extraSkillChoices?: Record<string, SkillKey>;
+    plunderTargets?: Record<string, string>;
+    arbitratorTransferredPlunders?: Record<string, boolean>;
+    arbitratorTransferUsed?: boolean;
+    negativeTransferTargetId?: string;
   };
 }
 
@@ -202,7 +208,7 @@ export interface RoleMeta {
     name: string;
     type: 'passive' | 'active';
     maxUses?: number;
-    phase?: 'intel' | 'bidding' | 'settlement';
+    phase?: 'bidding' | 'settlement';
     description: string;
   }>;
 }

@@ -1,11 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import {
   Layers,
-  Clock,
   BookOpen,
   Crown,
   Eye,
-  Pause,
   ChevronDown,
   ChevronUp,
 } from 'lucide-react';
@@ -20,10 +18,9 @@ interface TopBarProps {
 
 const PHASE_LABELS: Record<ClientRoomState['phase'], string> = {
   lobby: '等待开局',
-  intel: '阶段1 · 情报与密谈',
-  bidding: '阶段2 · 静默出价',
-  special_choice: '阶段3 · 特殊决策',
-  settlement: '阶段3 · 结算播报',
+  bidding: '行动与暗拍阶段',
+  special_choice: '特殊决策阶段',
+  settlement: '结算播报阶段',
   finished: '复盘模式 · 已结束',
 };
 
@@ -33,19 +30,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   onToggleHostConsole,
   showHostConsole,
 }) => {
-  const [now, setNow] = useState(Date.now());
   const [poolOpen, setPoolOpen] = useState(false);
-
-  useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 400);
-    return () => clearInterval(t);
-  }, []);
-
-  const secondsLeft = room.paused
-    ? room.remainingSecondsWhenPaused ?? 0
-    : room.phaseEndsAt
-    ? Math.max(0, Math.ceil((room.phaseEndsAt - now) / 1000))
-    : null;
 
   // Group remainingPool by shortLabel for clean card counting display
   const groupedPool = room.remainingPool.reduce<
@@ -94,34 +79,17 @@ export const TopBar: React.FC<TopBarProps> = ({
           )}
         </div>
 
-        {/* Center: Phase & Timer */}
+        {/* Center: Phase */}
         <div className="flex items-center gap-2">
           <span
             className={`px-2.5 py-1 rounded-full text-xs font-semibold border ${
               room.phase === 'bidding'
-                ? 'bg-red-500/15 border-red-500/40 text-red-300'
-                : room.phase === 'intel'
                 ? 'bg-amber-500/15 border-amber-500/40 text-amber-300'
                 : 'bg-zinc-800 border-zinc-700 text-zinc-200'
             }`}
           >
             {PHASE_LABELS[room.phase]}
           </span>
-
-          {secondsLeft !== null && (
-            <div
-              className={`flex items-center gap-1 px-2.5 py-1 rounded-lg font-mono text-xs sm:text-sm font-bold border ${
-                room.paused
-                  ? 'bg-yellow-500/15 border-yellow-500/40 text-yellow-300'
-                  : secondsLeft <= 10
-                  ? 'bg-red-500/20 border-red-500/50 text-red-300 animate-pulse'
-                  : 'bg-zinc-900 border-zinc-700 text-amber-300'
-              }`}
-            >
-              {room.paused ? <Pause className="w-3.5 h-3.5" /> : <Clock className="w-3.5 h-3.5" />}
-              <span>{secondsLeft}s</span>
-            </div>
-          )}
         </div>
 
         {/* Right: Remaining Pool & Host Console & Rules */}

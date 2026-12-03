@@ -7,12 +7,12 @@ export const MAX_PLAYERS = 7;
 export const DEFAULT_SETTINGS: RoomSettings = {
   hostPlays: false,
   spectatorGodView: false,
-  lockPrivateChatInBidding: true,
-  anonymousAuctionWinner: false,
-  intelDurationSec: 90,
-  biddingDurationSec: 45,
-  specialChoiceDurationSec: 20,
-  settlementDurationSec: 6,
+  lockPrivateChatInBidding: false,
+  anonymousAuctionWinner: true,
+  intelDurationSec: 0,
+  biddingDurationSec: 0,
+  specialChoiceDurationSec: 0,
+  settlementDurationSec: 0,
 };
 
 export const ROLE_METAS: Record<RoleId, RoleMeta> = {
@@ -75,7 +75,7 @@ export const ROLE_METAS: Record<RoleId, RoleMeta> = {
         name: '洞悉',
         type: 'active',
         maxUses: 3,
-        phase: 'intel',
+        phase: 'bidding',
         description: '3次，前置阶段发动，可以私密查看本轮的随机馈赠效果。',
       },
       {
@@ -83,7 +83,7 @@ export const ROLE_METAS: Record<RoleId, RoleMeta> = {
         name: '探底',
         type: 'active',
         maxUses: 2,
-        phase: 'intel',
+        phase: 'bidding',
         description: '2次，查看一名玩家的剩余筹码，可以额外获得他 20% 的筹码，他的筹码不会扣除。',
       },
     ],
@@ -135,7 +135,7 @@ export const ROLE_METAS: Record<RoleId, RoleMeta> = {
       {
         name: '偷盗',
         type: 'active',
-        phase: 'intel',
+        phase: 'bidding',
         description: '每轮可以选择一人偷取 10% 筹码，不能连续两轮偷同一名玩家。',
       },
     ],
@@ -169,7 +169,7 @@ export const ROLE_METAS: Record<RoleId, RoleMeta> = {
       {
         name: '看管',
         type: 'active',
-        phase: 'intel',
+        phase: 'bidding',
         description: '每轮可以指定一名玩家进行看管（不能连续两轮看管同一人）。1. 被看管目标不会被偷筹码；2. 捕获偷盗者时，偷盗者扣除 15 枚筹码给你，不足 15 直接破产。',
       },
     ],

@@ -9,7 +9,6 @@ export type RoleId =
 
 export type GamePhase =
   | 'lobby'
-  | 'intel'
   | 'bidding'
   | 'special_choice'
   | 'settlement'
@@ -37,7 +36,7 @@ export interface RoleMeta {
     name: string;
     type: 'passive' | 'active';
     maxUses?: number;
-    phase?: 'intel' | 'bidding' | 'settlement';
+    phase?: 'bidding' | 'settlement';
     description: string;
   }>;
 }
@@ -129,10 +128,11 @@ export interface PendingDecision {
   card: CardDef;
   plunderOriginalTargetId?: string;
   remainingSettlementData?: {
-    winnerId: string | null;
+    winnerIds?: string[];
     highestBid: number;
     stolenOccurredOnAdversary: boolean;
     plunderTargetId?: string;
+    currentTargetWinnerId?: string;
   };
 }
 

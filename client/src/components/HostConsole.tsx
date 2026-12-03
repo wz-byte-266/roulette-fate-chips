@@ -3,9 +3,6 @@ import {
   Crown,
   FastForward,
   Flag,
-  Pause,
-  Play,
-  PlusCircle,
   RotateCcw,
   SkipForward,
   Wrench,
@@ -57,27 +54,17 @@ export const HostConsole: React.FC<HostConsoleProps> = ({
       <div className="flex flex-wrap gap-2">
         <button
           disabled={room.phase === 'lobby' || room.phase === 'finished'}
-          onClick={() => run(() => emitAck('host:togglePause'))}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs text-zinc-100 disabled:opacity-40"
-        >
-          {room.paused ? <Play className="w-3.5 h-3.5 text-emerald-400" /> : <Pause className="w-3.5 h-3.5 text-amber-400" />}
-          {room.paused ? '恢复倒计时' : '暂停倒计时'}
-        </button>
-        <button
-          disabled={room.phase === 'lobby' || room.phase === 'finished'}
-          onClick={() => run(() => emitAck('host:extendTime', { seconds: 30 }))}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs text-amber-300 disabled:opacity-40"
-        >
-          <PlusCircle className="w-3.5 h-3.5" />
-          延长 30 秒
-        </button>
-        <button
-          disabled={room.phase === 'lobby' || room.phase === 'finished'}
           onClick={() => run(() => emitAck('host:endPhaseEarly'))}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-xs text-amber-200 disabled:opacity-40"
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500 text-zinc-950 font-bold hover:bg-amber-400 text-xs disabled:opacity-40 transition"
         >
           <FastForward className="w-3.5 h-3.5" />
-          提前结束当前阶段
+          {room.phase === 'bidding'
+            ? '推进至结算'
+            : room.phase === 'special_choice'
+            ? '跳过决策 · 立即结算'
+            : room.phase === 'settlement'
+            ? '进入下一轮'
+            : '推进下一阶段'}
         </button>
         <button
           disabled={room.phase === 'lobby' || room.phase === 'finished'}

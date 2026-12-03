@@ -133,27 +133,28 @@ export function decideBotSpecialChoice(
     return { targetId: others[0]?.id };
   }
   if (pending.type === 'ARBITRATOR_TRANSFER') {
-    const winnerId = pending.remainingSettlementData.winnerId;
+    const winnerIds = pending.remainingSettlementData.winnerIds ?? [];
+    const ownerWinnerId = pending.remainingSettlementData.currentTargetWinnerId ?? winnerIds[0];
     const candidates = state.players
       .filter(
         (p) =>
           p.alive &&
           p.id !== bot.id &&
-          (pending.card.type !== 'PLUNDER_50' || p.id !== winnerId)
+          (pending.card.type !== 'PLUNDER_50' || p.id !== ownerWinnerId)
       )
       .sort((a, b) => b.chips - a.chips);
     return { transferTargetId: candidates[0]?.id ?? null };
   }
   if (pending.type === 'ADVERSARY_MARKS') {
-    const winnerId = pending.remainingSettlementData.winnerId;
+    const winnerIds = pending.remainingSettlementData.winnerIds ?? [];
     const isPositive =
       pending.card.category === 'positive_add' || pending.card.category === 'positive_mul';
     const advBid = state.roundActions.bids[bot.id] ?? 0;
-    if (winnerId === bot.id && isPositive) {
+    if (winnerIds.includes(bot.id) && isPositive) {
       if (bot.marks >= 3) return { adversaryMarkMode: 'boost_100' };
       if (bot.marks >= 1) return { adversaryMarkMode: 'boost_50' };
     } else {
-      if (winnerId && isPositive && bot.marks >= 2) {
+      if (winnerIds.length > 0 && isPositive && bot.marks >= 2) {
         return { adversaryMarkMode: 'share_20' };
       }
       if (advBid > 0 && bot.marks >= 1) {

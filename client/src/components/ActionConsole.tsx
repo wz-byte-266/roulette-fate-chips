@@ -107,7 +107,7 @@ export const ActionConsole: React.FC<ActionConsoleProps> = ({
         </div>
 
         {room.isHost && (
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-2 border-t border-zinc-800/80 text-xs">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2 border-t border-zinc-800/80 text-xs">
             <label className="flex items-center justify-between gap-2 bg-zinc-900/80 border border-zinc-800 rounded-xl px-3 py-2 cursor-pointer">
               <span className="text-zinc-300">观战上帝视角</span>
               <input
@@ -118,23 +118,12 @@ export const ActionConsole: React.FC<ActionConsoleProps> = ({
               />
             </label>
             <label className="flex items-center justify-between gap-2 bg-zinc-900/80 border border-zinc-800 rounded-xl px-3 py-2 cursor-pointer">
-              <span className="text-zinc-300">出价锁私聊</span>
+              <span className="text-zinc-300">行动期锁私聊</span>
               <input
                 type="checkbox"
                 checked={room.settings.lockPrivateChatInBidding}
                 onChange={(e) =>
                   updateSetting({ lockPrivateChatInBidding: e.target.checked })
-                }
-                className="accent-amber-500"
-              />
-            </label>
-            <label className="flex items-center justify-between gap-2 bg-zinc-900/80 border border-zinc-800 rounded-xl px-3 py-2 cursor-pointer">
-              <span className="text-zinc-300">匿名拍得者</span>
-              <input
-                type="checkbox"
-                checked={room.settings.anonymousAuctionWinner}
-                onChange={(e) =>
-                  updateSetting({ anonymousAuctionWinner: e.target.checked })
                 }
                 className="accent-amber-500"
               />
@@ -212,16 +201,16 @@ export const ActionConsole: React.FC<ActionConsoleProps> = ({
     );
   }
 
-  // ==================== 阶段 1：情报与密谈 ====================
-  if (room.phase === 'intel') {
+  // ==================== 合并阶段：情报、密谈与暗拍出价 ====================
+  if (room.phase === 'bidding') {
     const aliveOthers = room.players.filter((p) => p.alive && p.id !== self.id);
     const aliveAll = room.players.filter((p) => p.alive);
 
     return (
-      <div className="bg-[#111116] border border-amber-500/30 rounded-2xl p-3.5 sm:p-4 space-y-3">
-        <div className="flex items-center justify-between">
+      <div className="bg-[#111116] border border-amber-500/40 rounded-2xl p-3.5 sm:p-4 space-y-4 gold-glow">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="text-xs sm:text-sm font-bold text-amber-300">
-            阶段 1 · 情报与密谈操作台
+            行动与暗拍操作台（自由密谈、技能发动与出价同轮进行）
           </span>
           <span className="text-[11px] text-zinc-400">
             点击上方任意玩家卡片可发起 1v1 私聊密谈
@@ -245,9 +234,9 @@ export const ActionConsole: React.FC<ActionConsoleProps> = ({
           </div>
         )}
 
-        {/* Role-specific Phase 1 Actions */}
+        {/* Role-specific Intel/Target Actions */}
         {self.role === 'clairvoyant' && self.skills && (
-          <div className="space-y-2">
+          <div className="space-y-2 pb-3 border-b border-zinc-800/80">
             <div className="flex flex-wrap gap-2 items-center">
               <button
                 disabled={
@@ -290,7 +279,7 @@ export const ActionConsole: React.FC<ActionConsoleProps> = ({
         )}
 
         {self.role === 'speculator' && (
-          <div className="space-y-1.5">
+          <div className="space-y-1.5 pb-3 border-b border-zinc-800/80">
             <div className="text-xs text-zinc-300 flex items-center justify-between">
               <span>
                 🦊 选择本轮【偷盗】目标（每轮偷取 10% 筹码，不可连续两轮偷同一人）：
@@ -332,7 +321,7 @@ export const ActionConsole: React.FC<ActionConsoleProps> = ({
         )}
 
         {self.role === 'enforcer' && (
-          <div className="space-y-1.5">
+          <div className="space-y-1.5 pb-3 border-b border-zinc-800/80">
             <div className="text-xs text-zinc-300 flex items-center justify-between">
               <span>
                 🛡️ 选择本轮【看管】目标（每轮可用，不可连续两轮看管同一人，捕获偷盗者罚其 15 筹码给你）：
@@ -373,166 +362,154 @@ export const ActionConsole: React.FC<ActionConsoleProps> = ({
           </div>
         )}
 
-        {self.role !== 'clairvoyant' &&
-          self.role !== 'speculator' &&
-          self.role !== 'enforcer' && (
-            <div className="text-xs text-zinc-400 py-1">
-              当前角色无前置阶段主动技能。你可以观察局势、在公屏放话或点击玩家头像进行 1v1 密谈！
+        {/* Bidding Controls */}
+        <div className="space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Gavel className="w-4 h-4 text-amber-400" />
+              <span className="text-xs sm:text-sm font-bold text-amber-300">
+                全支付暗拍出价台（出价 &gt; 0 立即扣除不退还）
+              </span>
             </div>
-          )}
-      </div>
-    );
-  }
-
-  // ==================== 阶段 2：静默出价 ====================
-  if (room.phase === 'bidding') {
-    return (
-      <div className="bg-[#111116] border border-amber-500/40 rounded-2xl p-3.5 sm:p-4 space-y-3 gold-glow">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <Gavel className="w-4 h-4 text-amber-400" />
-            <span className="text-xs sm:text-sm font-bold text-amber-300">
-              全支付暗拍出价台（出价 &gt; 0 立即扣除不退还）
-            </span>
-          </div>
-          {self.bidSubmitted && (
-            <span className="text-xs text-emerald-400 font-semibold flex items-center gap-1">
-              <UserCheck className="w-3.5 h-3.5" />
-              已提交（{self.submittedBid} 筹码，可修改）
-            </span>
-          )}
-        </div>
-
-        {/* Slider + Numeric Input + Quick Buttons */}
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
-          <div className="flex-1 flex items-center gap-3">
-            <input
-              type="range"
-              min={0}
-              max={maxChips}
-              value={bidAmount}
-              onChange={(e) => setBidAmount(Number(e.target.value))}
-              className="flex-1 accent-amber-500 cursor-pointer"
-            />
-            <input
-              type="number"
-              min={0}
-              max={maxChips}
-              value={bidAmount}
-              onChange={(e) => {
-                const v = Math.max(0, Math.min(maxChips, Math.floor(Number(e.target.value) || 0)));
-                setBidAmount(v);
-              }}
-              className="w-20 bg-zinc-900 border border-amber-500/40 rounded-xl px-2.5 py-1.5 text-center font-mono font-bold text-amber-300 text-sm outline-none"
-            />
+            {self.bidSubmitted && (
+              <span className="text-xs text-emerald-400 font-semibold flex items-center gap-1">
+                <UserCheck className="w-3.5 h-3.5" />
+                已提交（{self.submittedBid} 筹码，可修改）
+              </span>
+            )}
           </div>
 
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => setBidAmount(0)}
-              className="px-2.5 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs text-zinc-200 transition"
-            >
-              弃权 0
-            </button>
-            <button
-              type="button"
-              disabled={maxChips < 10}
-              onClick={() => setBidAmount(Math.min(maxChips, 10))}
-              className="px-2.5 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs text-amber-300 disabled:opacity-40 transition"
-            >
-              出价 10
-            </button>
-            <button
-              type="button"
-              onClick={() => setBidAmount(maxChips)}
-              className="px-2.5 py-1.5 rounded-lg bg-red-500/20 border border-red-500/40 hover:bg-red-500/30 text-xs text-red-300 font-semibold transition"
-            >
-              All-in ({maxChips})
-            </button>
-          </div>
-        </div>
+          {/* Slider + Numeric Input + Quick Buttons */}
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+            <div className="flex-1 flex items-center gap-3">
+              <input
+                type="range"
+                min={0}
+                max={maxChips}
+                value={bidAmount}
+                onChange={(e) => setBidAmount(Number(e.target.value))}
+                className="flex-1 accent-amber-500 cursor-pointer"
+              />
+              <input
+                type="number"
+                min={0}
+                max={maxChips}
+                value={bidAmount}
+                onChange={(e) => {
+                  const v = Math.max(0, Math.min(maxChips, Math.floor(Number(e.target.value) || 0)));
+                  setBidAmount(v);
+                }}
+                className="w-20 bg-zinc-900 border border-amber-500/40 rounded-xl px-2.5 py-1.5 text-center font-mono font-bold text-amber-300 text-sm outline-none"
+              />
+            </div>
 
-        {/* Phase 2 Role Skill Toggles */}
-        <div className="flex flex-wrap items-center gap-2 pt-1">
-          {self.role === 'high_roller' && self.skills && (
-            <>
+            <div className="flex items-center gap-1.5">
               <button
                 type="button"
-                disabled={self.skills.high_roller_all_in <= 0 || maxChips <= 0}
-                onClick={() => {
-                  const next = !highRollerAllIn;
-                  setHighRollerAllIn(next);
-                  if (next) setBidAmount(maxChips);
-                }}
+                onClick={() => setBidAmount(0)}
+                className="px-2.5 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs text-zinc-200 transition"
+              >
+                弃权 0
+              </button>
+              <button
+                type="button"
+                disabled={maxChips < 10}
+                onClick={() => setBidAmount(Math.min(maxChips, 10))}
+                className="px-2.5 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs text-amber-300 disabled:opacity-40 transition"
+              >
+                出价 10
+              </button>
+              <button
+                type="button"
+                onClick={() => setBidAmount(maxChips)}
+                className="px-2.5 py-1.5 rounded-lg bg-red-500/20 border border-red-500/40 hover:bg-red-500/30 text-xs text-red-300 font-semibold transition"
+              >
+                All-in ({maxChips})
+              </button>
+            </div>
+          </div>
+
+          {/* Role Bid Skill Toggles */}
+          <div className="flex flex-wrap items-center gap-2 pt-1">
+            {self.role === 'high_roller' && self.skills && (
+              <>
+                <button
+                  type="button"
+                  disabled={self.skills.high_roller_all_in <= 0 || maxChips <= 0}
+                  onClick={() => {
+                    const next = !highRollerAllIn;
+                    setHighRollerAllIn(next);
+                    if (next) setBidAmount(maxChips);
+                  }}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-semibold transition ${
+                    highRollerAllIn
+                      ? 'bg-red-500 text-white border-red-400'
+                      : 'bg-zinc-900 border-zinc-700 text-zinc-300'
+                  } disabled:opacity-40`}
+                >
+                  <Flame className="w-3.5 h-3.5" />
+                  发动【梭哈】All-in（剩 {self.skills.high_roller_all_in} 次 · 赢则不扣筹码且收益+100%）
+                </button>
+                {!highRollerAllIn && bidAmount >= 10 && (
+                  <span className="inline-flex items-center gap-1 text-[11px] text-amber-300 bg-amber-500/10 border border-amber-500/30 rounded-lg px-2 py-1">
+                    <Zap className="w-3 h-3" />
+                    出价≥10 将自动触发【狂赌】正向收益+60%
+                  </span>
+                )}
+              </>
+            )}
+
+            {self.role === 'arbitrator' && self.skills && (
+              <button
+                type="button"
+                disabled={self.skills.arbitrator_cut <= 0}
+                onClick={() => setArbitratorCut((v) => !v)}
                 className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-semibold transition ${
-                  highRollerAllIn
-                    ? 'bg-red-500 text-white border-red-400'
+                  arbitratorCut
+                    ? 'bg-amber-500 text-zinc-950 border-amber-400'
                     : 'bg-zinc-900 border-zinc-700 text-zinc-300'
                 } disabled:opacity-40`}
               >
-                <Flame className="w-3.5 h-3.5" />
-                发动【梭哈】All-in（剩 {self.skills.high_roller_all_in} 次 · 赢则不扣筹码且收益+100%）
+                <Swords className="w-3.5 h-3.5" />
+                发动【平裁】强制扣除本轮收益者30%（剩 {self.skills.arbitrator_cut} 次）
               </button>
-              {!highRollerAllIn && bidAmount >= 10 && (
-                <span className="inline-flex items-center gap-1 text-[11px] text-amber-300 bg-amber-500/10 border border-amber-500/30 rounded-lg px-2 py-1">
-                  <Zap className="w-3 h-3" />
-                  出价≥10 将自动触发【狂赌】正向收益+60%
-                </span>
-              )}
-            </>
-          )}
+            )}
 
-          {self.role === 'arbitrator' && self.skills && (
+            {self.role === 'speculator' && self.skills && (
+              <button
+                type="button"
+                disabled={self.skills.speculator_siphon <= 0}
+                onClick={() => setSpeculatorSiphon((v) => !v)}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-semibold transition ${
+                  speculatorSiphon
+                    ? 'bg-amber-500 text-zinc-950 border-amber-400'
+                    : 'bg-zinc-900 border-zinc-700 text-zinc-300'
+                } disabled:opacity-40`}
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                发动【截利】偷取30%效果筹码（剩 {self.skills.speculator_siphon} 次）
+              </button>
+            )}
+
             <button
-              type="button"
-              disabled={self.skills.arbitrator_cut <= 0}
-              onClick={() => setArbitratorCut((v) => !v)}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-semibold transition ${
-                arbitratorCut
-                  ? 'bg-amber-500 text-zinc-950 border-amber-400'
-                  : 'bg-zinc-900 border-zinc-700 text-zinc-300'
-              } disabled:opacity-40`}
+              disabled={busy}
+              onClick={() =>
+                run(() =>
+                  emitAck('game:submitBid', {
+                    amount: highRollerAllIn ? maxChips : bidAmount,
+                    options: {
+                      highRollerAllIn,
+                      arbitratorCut,
+                      speculatorSiphon,
+                    },
+                  })
+                )
+              }
+              className="ml-auto px-5 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-yellow-500 text-zinc-950 font-extrabold text-xs sm:text-sm hover:from-amber-400 hover:to-yellow-400 disabled:opacity-40 transition shadow-lg shadow-amber-500/20"
             >
-              <Swords className="w-3.5 h-3.5" />
-              发动【平裁】强制扣除本轮收益者30%（剩 {self.skills.arbitrator_cut} 次）
+              {self.bidSubmitted ? '更新出价' : '确认提交出价'}
             </button>
-          )}
-
-          {self.role === 'speculator' && self.skills && (
-            <button
-              type="button"
-              disabled={self.skills.speculator_siphon <= 0}
-              onClick={() => setSpeculatorSiphon((v) => !v)}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-semibold transition ${
-                speculatorSiphon
-                  ? 'bg-amber-500 text-zinc-950 border-amber-400'
-                  : 'bg-zinc-900 border-zinc-700 text-zinc-300'
-              } disabled:opacity-40`}
-            >
-              <Sparkles className="w-3.5 h-3.5" />
-              发动【截利】偷取30%效果筹码（剩 {self.skills.speculator_siphon} 次）
-            </button>
-          )}
-
-          <button
-            disabled={busy}
-            onClick={() =>
-              run(() =>
-                emitAck('game:submitBid', {
-                  amount: highRollerAllIn ? maxChips : bidAmount,
-                  options: {
-                    highRollerAllIn,
-                    arbitratorCut,
-                    speculatorSiphon,
-                  },
-                })
-              )
-            }
-            className="ml-auto px-5 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-yellow-500 text-zinc-950 font-extrabold text-xs sm:text-sm hover:from-amber-400 hover:to-yellow-400 disabled:opacity-40 transition shadow-lg shadow-amber-500/20"
-          >
-            {self.bidSubmitted ? '更新出价' : '确认提交出价'}
-          </button>
+          </div>
         </div>
       </div>
     );
@@ -542,7 +519,7 @@ export const ActionConsole: React.FC<ActionConsoleProps> = ({
     <div className="bg-[#111116] border border-zinc-800 rounded-2xl p-3.5 text-center text-xs text-zinc-400">
       {room.phase === 'special_choice'
         ? '⏳ 正在等待获胜者进行特殊卡决策...'
-        : '📊 本轮结算完成，即将自动进入下一轮...'}
+        : '📊 本轮结算完成，等待主持人推进下一轮...'}
     </div>
   );
 };

@@ -51,19 +51,76 @@ function makeReady7PlayerState(roleMap?: Partial<Record<number, RoleId>>): GameS
 }
 
 describe('gameEngine (new rules)', () => {
-  it('all-pay auction tie results in 流拍, deducts bids, and arbitrator 抽衡 gains 50%', () => {
+  it('all-pay auction tie lets all tied highest bidders win the reward simultaneously', () => {
     let s = makeReady7PlayerState();
-    s = enterBiddingPhase(s).state;
+    assert.equal(s.phase, 'bidding');
+    assert.equal(s.phaseEndsAt, null);
     s = submitBid(s, 'p1', 5).state; // profiteer bids 5
     s = submitBid(s, 'p2', 5).state; // high_roller bids 5
-    const res = beginSettlement(s);
+    const pre = beginSettlement(s);
+    assert.equal(pre.state.pendingDecision?.type, 'ADVERSARY_MARKS');
+    const res = resolveSpecialDecision(pre.state, 'p6', { adversaryMarkMode: 'none' });
     const p1 = res.state.players.find((p) => p.id === 'p1')!;
     const p2 = res.state.players.find((p) => p.id === 'p2')!;
     const p4 = res.state.players.find((p) => p.id === 'p4')!; // arbitrator
-    assert.equal(p1.chips, 15);
-    assert.equal(p2.chips, 15);
+    // Both p1 and p2 win +20: 20 - 5 + 20 = 35
+    assert.equal(p1.chips, 35);
+    assert.equal(p2.chips, 35);
     assert.equal(p4.chips, 25); // 20 + floor((5+5)*0.5)
-    assert.ok(res.logs.some((l) => l.text.includes('流拍')));
+    assert.equal(res.state.phaseEndsAt, null);
+  });
+
+  it('public logs hide winner identity and gained chips, and hide thief target', () => {
+    let s = makeReady7PlayerState();
+    s = setStealTarget(s, 'p5', 'p1'); // speculator steals p1
+    s = submitBid(s, 'p2', 5).state; // high_roller wins +20
+    const pre = beginSettlement(s);
+    const res = resolveSpecialDecision(pre.state, 'p6', { adversaryMarkMode: 'none' });
+    const allLogs = [...pre.logs, ...res.logs];
+    const battleText = allLogs.filter((l) => l.type === 'battle').map((l) => l.text).join('\n');
+
+    // Public log must mention 5 筹码 and 剩余筹码 +20, but NOT Player2 / 2号 / +20 实际收益
+    assert.ok(battleText.includes('5 筹码'));
+    assert.ok(battleText.includes('剩余筹码 +20'));
+    assert.ok(!battleText.includes('Player2'));
+    assert.ok(!battleText.includes('2号'));
+    assert.ok(!battleText.includes('实际收益'));
+
+    // Thief success log must be public, without revealing Player1 / 1号
+    assert.ok(battleText.includes('小偷作案成功'));
+    assert.ok(!battleText.includes('Player1'));
+    assert.ok(!battleText.includes('1号'));
+
+    // Summary must not reveal winner
+    assert.ok(res.state.lastRoundSummary?.includes('成交价：5 筹码'));
+    assert.ok(!res.state.lastRoundSummary?.includes('Player2'));
+  });
+
+  it('tie on EXTRA_SKILL prompts each tied winner sequentially', () => {
+    let s = makeReady7PlayerState();
+    s.currentCard = {
+      id: 'c_extra',
+      type: 'EXTRA_SKILL',
+      label: '添加一次机会使用',
+      shortLabel: '机会+1',
+      category: 'special',
+      description: '',
+    };
+    s = submitBid(s, 'p2', 5).state; // high_roller (has limited skill)
+    s = submitBid(s, 'p3', 5).state; // clairvoyant (has limited skills)
+    const pre = beginSettlement(s);
+    assert.equal(pre.state.phase, 'special_choice');
+    assert.equal(pre.state.pendingDecision?.playerId, 'p2');
+
+    const mid = resolveSpecialDecision(pre.state, 'p2', { skillKey: 'high_roller_all_in' });
+    assert.equal(mid.state.phase, 'special_choice');
+    assert.equal(mid.state.pendingDecision?.playerId, 'p3');
+
+    const fin = resolveSpecialDecision(mid.state, 'p3', { skillKey: 'clairvoyant_peek' });
+    const p2 = fin.state.players.find((p) => p.id === 'p2')!;
+    const p3 = fin.state.players.find((p) => p.id === 'p3')!;
+    assert.equal(p2.skills.high_roller_all_in, 2);
+    assert.equal(p3.skills.clairvoyant_peek, 4);
   });
 
   it('high_roller passive 狂赌 boosts +20 by +60% (+32) when bid >= 10', () => {
@@ -138,6 +195,10 @@ describe('gameEngine (new rules)', () => {
     assert.equal(p5.chips, 5); // 20 - 15
     assert.equal(p7.chips, 35); // 20 + 15
     assert.equal(p1.chips, 35); // 20 + 5 (复利) + 10 (无人出价)
+    const caughtLog = res.logs.find((l) => l.text.includes('捕获'));
+    assert.ok(caughtLog);
+    assert.ok(!caughtLog.text.includes('Player1'));
+    assert.ok(!caughtLog.text.includes('1号'));
 
     // Test bankruptcy when speculator has < 15 chips
     let s2 = makeReady7PlayerState();

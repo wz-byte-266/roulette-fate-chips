@@ -134,35 +134,6 @@ export function advanceToNextRound(state: GameState): EngineOutput {
   }
 
   const [drawnCard, ...remainingDeck] = state.deck;
-  const nextState: GameState = {
-    ...state,
-    round: nextRound,
-    phase: 'intel',
-    paused: false,
-    deck: remainingDeck,
-    currentCard: drawnCard,
-    roundActions: createEmptyRoundActions(),
-    pendingDecision: null,
-    phaseEndsAt: Date.now() + state.settings.intelDurationSec * 1000,
-    remainingSecondsWhenPaused: null,
-  };
-
-  logs.push(
-    makeLog(
-      nextRound,
-      'system',
-      `⏳ 第 ${nextRound}/${state.maxRounds} 轮开始！进入【情报与密谈阶段】（${state.settings.intelDurationSec}秒）。`
-    )
-  );
-
-  return { state: nextState, logs, bills: {} };
-}
-
-export function enterBiddingPhase(state: GameState): EngineOutput {
-  if (state.phase !== 'intel') {
-    return { state, logs: [], bills: {} };
-  }
-
   const bids: Record<string, number> = {};
   const bidSubmitted: Record<string, boolean> = {};
   for (const p of state.players) {
@@ -174,34 +145,67 @@ export function enterBiddingPhase(state: GameState): EngineOutput {
 
   const nextState: GameState = {
     ...state,
+    round: nextRound,
     phase: 'bidding',
     paused: false,
+    deck: remainingDeck,
+    currentCard: drawnCard,
     roundActions: {
-      ...state.roundActions,
+      ...createEmptyRoundActions(),
       bids,
       bidSubmitted,
     },
-    phaseEndsAt: Date.now() + state.settings.biddingDurationSec * 1000,
+    pendingDecision: null,
+    phaseEndsAt: null,
     remainingSecondsWhenPaused: null,
   };
 
-  const lockNote = state.settings.lockPrivateChatInBidding ? '（私聊已锁定）' : '';
-  const logs = [
+  logs.push(
     makeLog(
-      state.round,
+      nextRound,
       'system',
-      `🤫 进入【静默出价阶段】（${state.settings.biddingDurationSec}秒）${lockNote}，请所有存活玩家提交暗拍出价！`
-    ),
-  ];
+      `⏳ 第 ${nextRound}/${state.maxRounds} 轮开始！请自由密谈、发动技能并提交暗拍出价（由主持人手动推进结算）。`
+    )
+  );
 
   return { state: nextState, logs, bills: {} };
+}
+
+export function enterBiddingPhase(state: GameState): EngineOutput {
+  if (state.phase === 'bidding') {
+    return { state, logs: [], bills: {} };
+  }
+  const bids: Record<string, number> = {};
+  const bidSubmitted: Record<string, boolean> = {};
+  for (const p of state.players) {
+    if (p.alive) {
+      bids[p.id] = state.roundActions.bids[p.id] ?? 0;
+      bidSubmitted[p.id] = state.roundActions.bidSubmitted[p.id] ?? false;
+    }
+  }
+  return {
+    state: {
+      ...state,
+      phase: 'bidding',
+      paused: false,
+      roundActions: {
+        ...state.roundActions,
+        bids,
+        bidSubmitted,
+      },
+      phaseEndsAt: null,
+      remainingSecondsWhenPaused: null,
+    },
+    logs: [],
+    bills: {},
+  };
 }
 
 export function usePeekSkill(
   state: GameState,
   playerId: string
 ): { state: GameState; card: CardDef } {
-  if (state.phase !== 'intel') throw new Error('只能在情报阶段发动【洞悉】');
+  if (state.phase !== 'bidding') throw new Error('只能在行动出价阶段发动【洞悉】');
   const player = state.players.find((p) => p.id === playerId);
   if (!player || !player.alive || player.role !== 'clairvoyant') {
     throw new Error('仅存活的窥命师可发动【洞悉】');
@@ -244,7 +248,7 @@ export function useProbeSkill(
   playerId: string,
   targetId: string
 ): { state: GameState; target: PlayerState; gain: number } {
-  if (state.phase !== 'intel') throw new Error('只能在情报阶段发动【探底】');
+  if (state.phase !== 'bidding') throw new Error('只能在行动出价阶段发动【探底】');
   const player = state.players.find((p) => p.id === playerId);
   if (!player || !player.alive || player.role !== 'clairvoyant') {
     throw new Error('仅存活的窥命师可发动【探底】');
@@ -294,7 +298,7 @@ export function setStealTarget(
   playerId: string,
   targetId: string | null
 ): GameState {
-  if (state.phase !== 'intel') throw new Error('只能在情报阶段指定【偷盗】目标');
+  if (state.phase !== 'bidding') throw new Error('只能在行动出价阶段指定【偷盗】目标');
   const player = state.players.find((p) => p.id === playerId);
   if (!player || !player.alive || player.role !== 'speculator') {
     throw new Error('仅存活的投机者可指定【偷盗】目标');
@@ -324,7 +328,7 @@ export function setGuardTarget(
   playerId: string,
   targetId: string | null
 ): GameState {
-  if (state.phase !== 'intel') throw new Error('只能在情报阶段指定【看管】目标');
+  if (state.phase !== 'bidding') throw new Error('只能在行动出价阶段指定【看管】目标');
   const player = state.players.find((p) => p.id === playerId);
   if (!player || !player.alive || player.role !== 'enforcer') {
     throw new Error('仅存活的执筹官可指定【看管】目标');
@@ -521,7 +525,7 @@ export function beginSettlement(state: GameState): EngineOutput {
           makeLog(
             state.round,
             'battle',
-            `🚨 [秩序铁律] 投机者试图偷盗 ${target.seat}号(${target.nickname})，被执筹官【看管】当场捕获！偷盗失败，${
+            `🚨 [秩序铁律] 小偷（投机者）本轮作案时被执筹官【看管】当场捕获！偷盗失败，${
               bankruptByGuard ? '筹码不足 15 直接破产' : '被罚扣 15 枚筹码给执筹官'
             }！`
           )
@@ -537,6 +541,13 @@ export function beginSettlement(state: GameState): EngineOutput {
           `发动【偷盗】成功从 ${target.seat}号 窃取 ${stolen} 筹码`
         );
         billLines[target.id].push(`遭遇暗影窃手【偷盗】，损失 ${stolen} 筹码`);
+        logs.push(
+          makeLog(
+            state.round,
+            'battle',
+            `🦊 [暗影窃手] 本轮有小偷作案成功，窃取了一名玩家的筹码！`
+          )
+        );
       }
     } else {
       speculator.lastStealTargetId = null;
@@ -566,22 +577,18 @@ export function beginSettlement(state: GameState): EngineOutput {
     roundActions: actions,
   };
 
-  // 流拍判定
-  if (topBidders.length !== 1) {
-    const reason =
-      topBidders.length > 1
-        ? `最高出价 ${highestBid} 出现 ${topBidders.length} 人平局`
-        : '无人出价';
+  // 流拍判定（仅当无人出价时流拍；多人相同出价最高时，多人同时获得本轮奖励）
+  if (topBidders.length === 0) {
     logs.push(
       makeLog(
         state.round,
         'battle',
-        `💨 第 ${state.round} 轮流拍（${reason}）！本轮馈赠【${card.label}】作废，所有出价筹码不予退还。`
+        `💨 第 ${state.round} 轮流拍（无人出价）！本轮馈赠【${card.label}】作废。`
       )
     );
     return maybePromptAdversaryOrFinalize(
       intermediateState,
-      null,
+      [],
       0,
       stolenOccurredOnAdversary,
       logs,
@@ -590,33 +597,41 @@ export function beginSettlement(state: GameState): EngineOutput {
     );
   }
 
-  const winner = topBidders[0];
+  const winners = topBidders;
+  const winnerIds = winners.map((w) => w.id);
 
   // 豪赌客【梭哈】获胜：不扣除你的筹码
-  if (winner.role === 'high_roller' && actions.highRollerAllIn) {
-    winner.chips += highestBid;
-    billLines[winner.id].push(`【梭哈】拿下本轮馈赠！不扣除出价筹码（返还 ${highestBid} 枚）`);
+  for (const w of winners) {
+    if (w.role === 'high_roller' && actions.highRollerAllIn) {
+      w.chips += highestBid;
+      billLines[w.id].push(`【梭哈】拿下本轮馈赠！不扣除出价筹码（返还 ${highestBid} 枚）`);
+    }
   }
 
   // 检查是否需要获胜者弹窗决策
   if (card.type === 'EXTRA_SKILL') {
-    const availableSkills = getLimitedSkillKeysForRole(winner.role);
-    if (availableSkills.length > 0) {
+    const skillWinners = winners.filter(
+      (w) => getLimitedSkillKeysForRole(w.role).length > 0
+    );
+    if (skillWinners.length > 0) {
+      const [firstWinner, ...restSkillWinners] = skillWinners;
       return {
         state: {
           ...intermediateState,
           phase: 'special_choice',
           paused: false,
-          phaseEndsAt: Date.now() + state.settings.specialChoiceDurationSec * 1000,
+          phaseEndsAt: null,
           remainingSecondsWhenPaused: null,
           pendingDecision: {
-            playerId: winner.id,
+            playerId: firstWinner.id,
             type: 'EXTRA_SKILL',
             card,
             remainingSettlementData: {
-              winnerId: winner.id,
+              winnerIds,
               highestBid,
               stolenOccurredOnAdversary,
+              pendingWinnerQueue: restSkillWinners.map((w) => w.id),
+              extraSkillChoices: {},
             },
           },
         },
@@ -625,7 +640,7 @@ export function beginSettlement(state: GameState): EngineOutput {
           makeLog(
             state.round,
             'battle',
-            `🎯 ${winner.seat}号(${winner.nickname}) 以最高价拍得特殊卡【${card.label}】，正在选择强化技能...`
+            `🎯 本轮特殊卡【${card.label}】已被以 ${highestBid} 筹码拍得，正在等待获胜者选择强化技能...`
           ),
         ],
         bills: buildBillsRecord(players, startChipsMap, billLines, state.round),
@@ -634,23 +649,29 @@ export function beginSettlement(state: GameState): EngineOutput {
   }
 
   if (card.type === 'PLUNDER_50') {
-    const otherAlive = players.filter((p) => p.alive && p.id !== winner.id);
-    if (otherAlive.length > 0) {
+    const plunderWinners = winners.filter((w) =>
+      players.some((p) => p.alive && p.id !== w.id)
+    );
+    if (plunderWinners.length > 0) {
+      const [firstWinner, ...restPlunderWinners] = plunderWinners;
       return {
         state: {
           ...intermediateState,
           phase: 'special_choice',
           paused: false,
-          phaseEndsAt: Date.now() + state.settings.specialChoiceDurationSec * 1000,
+          phaseEndsAt: null,
           remainingSecondsWhenPaused: null,
           pendingDecision: {
-            playerId: winner.id,
+            playerId: firstWinner.id,
             type: 'PLUNDER_50',
             card,
             remainingSettlementData: {
-              winnerId: winner.id,
+              winnerIds,
               highestBid,
               stolenOccurredOnAdversary,
+              pendingWinnerQueue: restPlunderWinners.map((w) => w.id),
+              plunderTargets: {},
+              arbitratorTransferredPlunders: {},
             },
           },
         },
@@ -659,7 +680,7 @@ export function beginSettlement(state: GameState): EngineOutput {
           makeLog(
             state.round,
             'battle',
-            `⚔️ ${winner.seat}号(${winner.nickname}) 以最高价拍得特殊卡【${card.label}】，正在选择掠夺目标...`
+            `⚔️ 本轮特殊卡【${card.label}】已被以 ${highestBid} 筹码拍得，正在等待获胜者选择掠夺目标...`
           ),
         ],
         bills: buildBillsRecord(players, startChipsMap, billLines, state.round),
@@ -669,23 +690,24 @@ export function beginSettlement(state: GameState): EngineOutput {
 
   if (
     card.category === 'negative' &&
-    winner.role === 'arbitrator' &&
-    winner.skills.arbitrator_transfer > 0 &&
-    players.some((p) => p.alive && p.id !== winner.id)
+    arbitrator &&
+    winnerIds.includes(arbitrator.id) &&
+    arbitrator.skills.arbitrator_transfer > 0 &&
+    players.some((p) => p.alive && p.id !== arbitrator.id)
   ) {
     return {
       state: {
         ...intermediateState,
         phase: 'special_choice',
         paused: false,
-        phaseEndsAt: Date.now() + state.settings.specialChoiceDurationSec * 1000,
+        phaseEndsAt: null,
         remainingSecondsWhenPaused: null,
         pendingDecision: {
-          playerId: winner.id,
+          playerId: arbitrator.id,
           type: 'ARBITRATOR_TRANSFER',
           card,
           remainingSettlementData: {
-            winnerId: winner.id,
+            winnerIds,
             highestBid,
             stolenOccurredOnAdversary,
           },
@@ -699,7 +721,7 @@ export function beginSettlement(state: GameState): EngineOutput {
   // 检查逆命者是否需要消耗印记弹窗，否则直接结算
   return maybePromptAdversaryOrFinalize(
     intermediateState,
-    winner.id,
+    winnerIds,
     highestBid,
     stolenOccurredOnAdversary,
     logs,
@@ -710,24 +732,24 @@ export function beginSettlement(state: GameState): EngineOutput {
 
 function canAdversaryUseMarks(
   state: GameState,
-  winnerId: string | null
+  winnerIds: string[]
 ): boolean {
   const adv = state.players.find((p) => p.role === 'adversary' && p.alive);
   if (!adv || adv.marks <= 0) return false;
   const card = state.currentCard!;
   const isPositive = card.category === 'positive_add' || card.category === 'positive_mul';
-  const isWinner = winnerId === adv.id;
+  const isWinner = winnerIds.includes(adv.id);
   const advBid = state.roundActions.bids[adv.id] ?? 0;
 
   if (isWinner) {
     return isPositive || advBid > 0;
   }
-  return advBid > 0 || (winnerId !== null && isPositive && adv.marks >= 2);
+  return advBid > 0 || (winnerIds.length > 0 && isPositive && adv.marks >= 2);
 }
 
 function maybePromptAdversaryOrFinalize(
   state: GameState,
-  winnerId: string | null,
+  winnerIds: string[],
   highestBid: number,
   stolenOccurredOnAdversary: boolean,
   logs: LogEntry[],
@@ -735,24 +757,28 @@ function maybePromptAdversaryOrFinalize(
   startChipsMap: Record<string, number>,
   opts: SettlementOptions = {}
 ): EngineOutput {
-  if (canAdversaryUseMarks(state, winnerId)) {
+  if (canAdversaryUseMarks(state, winnerIds)) {
     const adv = state.players.find((p) => p.role === 'adversary' && p.alive)!;
     return {
       state: {
         ...state,
         phase: 'special_choice',
         paused: false,
-        phaseEndsAt: Date.now() + state.settings.specialChoiceDurationSec * 1000,
+        phaseEndsAt: null,
         remainingSecondsWhenPaused: null,
         pendingDecision: {
           playerId: adv.id,
           type: 'ADVERSARY_MARKS',
           card: state.currentCard!,
           remainingSettlementData: {
-            winnerId,
+            winnerIds,
             highestBid,
             stolenOccurredOnAdversary,
             plunderTargetId: opts.plunderTargetId,
+            extraSkillChoices: opts.extraSkillChoices,
+            plunderTargets: opts.plunderTargets,
+            arbitratorTransferredPlunders: opts.arbitratorTransferredPlunders,
+            negativeTransferTargetId: opts.negativeTransferTargetId,
           },
         },
       },
@@ -763,7 +789,7 @@ function maybePromptAdversaryOrFinalize(
 
   return finalizeSettlement(
     state,
-    winnerId,
+    winnerIds,
     highestBid,
     stolenOccurredOnAdversary,
     logs,
@@ -793,30 +819,31 @@ export function resolveSpecialDecision(
     throw new Error('非当前决策玩家');
   }
 
-  const { winnerId, highestBid, stolenOccurredOnAdversary, plunderTargetId } =
-    pending.remainingSettlementData;
+  const data = pending.remainingSettlementData;
+  const { winnerIds, highestBid, stolenOccurredOnAdversary, plunderTargetId } = data;
   const emptyBills = Object.fromEntries(state.players.map((p) => [p.id, [] as string[]]));
   const chipsMap = Object.fromEntries(state.players.map((p) => [p.id, p.chips]));
 
   if (pending.type === 'PLUNDER_50') {
     const chosenTarget = state.players.find(
-      (p) => p.id === payload.targetId && p.alive && p.id !== winnerId
+      (p) => p.id === payload.targetId && p.alive && p.id !== playerId
     );
-    const fallbackTarget = state.players.find((p) => p.alive && p.id !== winnerId);
+    const fallbackTarget = state.players.find((p) => p.alive && p.id !== playerId);
     const actualTarget = chosenTarget ?? fallbackTarget;
 
     if (
       actualTarget &&
       actualTarget.role === 'arbitrator' &&
       actualTarget.skills.arbitrator_transfer > 0 &&
-      state.players.some((p) => p.alive && p.id !== winnerId && p.id !== actualTarget.id)
+      !data.arbitratorTransferUsed &&
+      state.players.some((p) => p.alive && p.id !== playerId && p.id !== actualTarget.id)
     ) {
       return {
         state: {
           ...state,
           phase: 'special_choice',
           paused: false,
-          phaseEndsAt: Date.now() + state.settings.specialChoiceDurationSec * 1000,
+          phaseEndsAt: null,
           remainingSecondsWhenPaused: null,
           pendingDecision: {
             playerId: actualTarget.id,
@@ -824,10 +851,9 @@ export function resolveSpecialDecision(
             card: pending.card,
             plunderOriginalTargetId: actualTarget.id,
             remainingSettlementData: {
-              winnerId,
-              highestBid,
-              stolenOccurredOnAdversary,
+              ...data,
               plunderTargetId: actualTarget.id,
+              currentTargetWinnerId: playerId,
             },
           },
         },
@@ -842,49 +868,124 @@ export function resolveSpecialDecision(
       };
     }
 
+    const nextPlunderTargets = { ...(data.plunderTargets ?? {}) };
+    if (actualTarget) {
+      nextPlunderTargets[playerId] = actualTarget.id;
+    }
+    const queue = data.pendingWinnerQueue ?? [];
+    if (queue.length > 0) {
+      const [nextWinnerId, ...restQueue] = queue;
+      return {
+        state: {
+          ...state,
+          phase: 'special_choice',
+          paused: false,
+          phaseEndsAt: null,
+          remainingSecondsWhenPaused: null,
+          pendingDecision: {
+            playerId: nextWinnerId,
+            type: 'PLUNDER_50',
+            card: pending.card,
+            remainingSettlementData: {
+              ...data,
+              plunderTargets: nextPlunderTargets,
+              pendingWinnerQueue: restQueue,
+            },
+          },
+        },
+        logs: [],
+        bills: buildBillsRecord(state.players, chipsMap, emptyBills, state.round),
+      };
+    }
+
     return maybePromptAdversaryOrFinalize(
       { ...state, pendingDecision: null },
-      winnerId,
+      winnerIds,
       highestBid,
       stolenOccurredOnAdversary,
       [],
       emptyBills,
       chipsMap,
-      { plunderTargetId: actualTarget?.id }
+      {
+        plunderTargets: nextPlunderTargets,
+        arbitratorTransferredPlunders: data.arbitratorTransferredPlunders,
+      }
     );
   }
 
   if (pending.type === 'ARBITRATOR_TRANSFER') {
+    const ownerWinnerId = data.currentTargetWinnerId ?? winnerIds[0];
     const transferTarget = payload.transferTargetId
       ? state.players.find(
           (p) =>
             p.id === payload.transferTargetId &&
             p.alive &&
             p.id !== playerId &&
-            (pending.card.type !== 'PLUNDER_50' || p.id !== winnerId)
+            (pending.card.type !== 'PLUNDER_50' || p.id !== ownerWinnerId)
         )
       : undefined;
 
-    const cleanState = { ...state, pendingDecision: null };
     if (pending.card.type === 'PLUNDER_50') {
+      const nextPlunderTargets = { ...(data.plunderTargets ?? {}) };
+      const nextTransferred = { ...(data.arbitratorTransferredPlunders ?? {}) };
+      if (ownerWinnerId) {
+        if (transferTarget) {
+          nextPlunderTargets[ownerWinnerId] = transferTarget.id;
+          nextTransferred[ownerWinnerId] = true;
+        } else if (plunderTargetId) {
+          nextPlunderTargets[ownerWinnerId] = plunderTargetId;
+        }
+      }
+      const nextTransferUsed = data.arbitratorTransferUsed || Boolean(transferTarget);
+
+      const queue = data.pendingWinnerQueue ?? [];
+      if (queue.length > 0) {
+        const [nextWinnerId, ...restQueue] = queue;
+        return {
+          state: {
+            ...state,
+            phase: 'special_choice',
+            paused: false,
+            phaseEndsAt: null,
+            remainingSecondsWhenPaused: null,
+            pendingDecision: {
+              playerId: nextWinnerId,
+              type: 'PLUNDER_50',
+              card: pending.card,
+              remainingSettlementData: {
+                ...data,
+                plunderTargets: nextPlunderTargets,
+                arbitratorTransferredPlunders: nextTransferred,
+                arbitratorTransferUsed: nextTransferUsed,
+                pendingWinnerQueue: restQueue,
+                currentTargetWinnerId: undefined,
+                plunderTargetId: undefined,
+              },
+            },
+          },
+          logs: [],
+          bills: buildBillsRecord(state.players, chipsMap, emptyBills, state.round),
+        };
+      }
+
       return maybePromptAdversaryOrFinalize(
-        cleanState,
-        winnerId,
+        { ...state, pendingDecision: null },
+        winnerIds,
         highestBid,
         stolenOccurredOnAdversary,
         [],
         emptyBills,
         chipsMap,
         {
-          plunderTargetId: transferTarget ? transferTarget.id : plunderTargetId,
-          arbitratorTransferredPlunder: Boolean(transferTarget),
+          plunderTargets: nextPlunderTargets,
+          arbitratorTransferredPlunders: nextTransferred,
         }
       );
     }
 
     return maybePromptAdversaryOrFinalize(
-      cleanState,
-      winnerId,
+      { ...state, pendingDecision: null },
+      winnerIds,
       highestBid,
       stolenOccurredOnAdversary,
       [],
@@ -895,22 +996,52 @@ export function resolveSpecialDecision(
   }
 
   if (pending.type === 'EXTRA_SKILL') {
+    const nextChoices = { ...(data.extraSkillChoices ?? {}) };
+    if (payload.skillKey) {
+      nextChoices[playerId] = payload.skillKey;
+    }
+    const queue = data.pendingWinnerQueue ?? [];
+    if (queue.length > 0) {
+      const [nextWinnerId, ...restQueue] = queue;
+      return {
+        state: {
+          ...state,
+          phase: 'special_choice',
+          paused: false,
+          phaseEndsAt: null,
+          remainingSecondsWhenPaused: null,
+          pendingDecision: {
+            playerId: nextWinnerId,
+            type: 'EXTRA_SKILL',
+            card: pending.card,
+            remainingSettlementData: {
+              ...data,
+              extraSkillChoices: nextChoices,
+              pendingWinnerQueue: restQueue,
+            },
+          },
+        },
+        logs: [],
+        bills: buildBillsRecord(state.players, chipsMap, emptyBills, state.round),
+      };
+    }
+
     return maybePromptAdversaryOrFinalize(
       { ...state, pendingDecision: null },
-      winnerId,
+      winnerIds,
       highestBid,
       stolenOccurredOnAdversary,
       [],
       emptyBills,
       chipsMap,
-      { extraSkillKey: payload.skillKey }
+      { extraSkillChoices: nextChoices }
     );
   }
 
   // ADVERSARY_MARKS
   return finalizeSettlement(
     { ...state, pendingDecision: null },
-    winnerId,
+    winnerIds,
     highestBid,
     stolenOccurredOnAdversary,
     [],
@@ -918,22 +1049,27 @@ export function resolveSpecialDecision(
     chipsMap,
     {
       plunderTargetId,
+      extraSkillChoices: data.extraSkillChoices,
+      plunderTargets: data.plunderTargets,
+      arbitratorTransferredPlunders: data.arbitratorTransferredPlunders,
+      negativeTransferTargetId: data.negativeTransferTargetId,
       adversaryMarkMode: payload.adversaryMarkMode ?? 'none',
     }
   );
 }
 
 interface SettlementOptions {
-  extraSkillKey?: SkillKey;
+  extraSkillChoices?: Record<string, SkillKey>;
   plunderTargetId?: string;
-  arbitratorTransferredPlunder?: boolean;
+  plunderTargets?: Record<string, string>;
+  arbitratorTransferredPlunders?: Record<string, boolean>;
   negativeTransferTargetId?: string;
   adversaryMarkMode?: AdversaryMarkMode;
 }
 
 function finalizeSettlement(
   state: GameState,
-  winnerId: string | null,
+  winnerIds: string[],
   highestBid: number,
   stolenOccurredOnAdversary: boolean,
   logs: LogEntry[],
@@ -948,254 +1084,246 @@ function finalizeSettlement(
   const card = state.currentCard!;
   const actions = state.roundActions;
 
-  let winner = winnerId ? players.find((p) => p.id === winnerId) ?? null : null;
+  const winners = players.filter((p) => winnerIds.includes(p.id));
   const arbitrator = players.find((p) => p.role === 'arbitrator' && p.alive);
   const adversary = players.find((p) => p.role === 'adversary' && p.alive);
+  const speculator = players.find((p) => p.role === 'speculator' && p.alive);
+  const enforcer = players.find((p) => p.role === 'enforcer' && p.alive);
   const markMode = opts.adversaryMarkMode ?? 'none';
 
-  let roundGiftGainForShare = 0;
+  let totalGiftGainForShare = 0;
 
-  if (winner) {
-    const winnerLabel = state.settings.anonymousAuctionWinner
-      ? '神秘拍得者'
-      : `${winner.seat}号(${winner.nickname})`;
+  if (winners.length > 0) {
+    const tieNote =
+      winners.length > 1 ? `（${winners.length} 人最高出价相同，共同获得本轮奖励）` : '';
 
     if (card.category === 'positive_add' || card.category === 'positive_mul') {
-      // 计算百分比修正系数
-      let addFactor = 1;
-      if (winner.role === 'high_roller') {
-        if (actions.highRollerAllIn) {
-          addFactor += 1.0;
-          billLines[winner.id].push(`【梭哈】生效！本轮馈赠收益额外 +100%（翻倍）`);
-        } else if (highestBid >= 10) {
-          addFactor += 0.6;
-          billLines[winner.id].push(`【狂赌】生效！单轮出价 ≥ 10，正向收益额外 +60%`);
+      let anyArbitratorCut = false;
+      let anySpeculatorSiphon = false;
+      let anyEnforcerBonus = false;
+
+      for (const winner of winners) {
+        let addFactor = 1;
+        if (winner.role === 'high_roller') {
+          if (actions.highRollerAllIn) {
+            addFactor += 1.0;
+            billLines[winner.id].push(`【梭哈】生效！本轮馈赠收益额外 +100%（翻倍）`);
+          } else if (highestBid >= 10) {
+            addFactor += 0.6;
+            billLines[winner.id].push(`【狂赌】生效！单轮出价 ≥ 10，正向收益额外 +60%`);
+          }
+        }
+
+        if (winner.role === 'adversary' && adversary) {
+          if (markMode === 'boost_100' && adversary.marks >= 3) {
+            adversary.marks -= 3;
+            addFactor += 1.0;
+            billLines[adversary.id].push(`消耗 3 枚【印记】，本次收益 +100%（翻倍）`);
+          } else if (markMode === 'boost_50' && adversary.marks >= 1) {
+            adversary.marks -= 1;
+            addFactor += 0.5;
+            billLines[adversary.id].push(`消耗 1 枚【印记】，本次馈赠收益 +50%`);
+          } else if (markMode === 'refund_bid' && adversary.marks >= 1 && highestBid > 0) {
+            adversary.marks -= 1;
+            adversary.chips += highestBid;
+            billLines[adversary.id].push(`消耗 1 枚【印记】，挽回本轮出价损失 +${highestBid} 筹码`);
+          }
+        }
+
+        let giftGain = 0;
+        let giftEffectChips = 0;
+
+        if (card.category === 'positive_add') {
+          giftGain = Math.floor((card.value ?? 0) * addFactor);
+          giftEffectChips = giftGain;
+          winner.chips += giftGain;
+        } else {
+          const effMul = (card.value ?? 1) * addFactor;
+          const afterTotal = Math.floor(winner.chips * effMul);
+          giftGain = Math.max(0, afterTotal - winner.chips);
+          giftEffectChips = afterTotal;
+          winner.chips = Math.max(winner.chips, afterTotal);
+        }
+
+        totalGiftGainForShare += giftGain;
+        billLines[winner.id].push(`拍得【${card.label}】，获得 +${giftGain} 筹码`);
+
+        if (actions.arbitratorCut && arbitrator && winner.id !== arbitrator.id && giftGain > 0) {
+          const cutAmt = Math.min(winner.chips, Math.floor(giftGain * 0.3));
+          winner.chips -= cutAmt;
+          billLines[winner.id].push(`被制衡者【平裁】强制扣除 30% 收益（-${cutAmt} 筹码）`);
+          billLines[arbitrator.id].push(`【平裁】生效！强制扣除 ${winner.seat}号 ${cutAmt} 筹码`);
+          anyArbitratorCut = true;
+        }
+
+        if (speculator && actions.speculatorSiphon) {
+          const siphonAmt = Math.min(winner.chips, Math.floor(giftEffectChips * 0.3));
+          if (speculator.id !== winner.id && siphonAmt > 0) {
+            winner.chips -= siphonAmt;
+            speculator.chips += siphonAmt;
+            billLines[winner.id].push(`被投机者【截利】偷走 ${siphonAmt} 筹码`);
+            billLines[speculator.id].push(`【截利】生效！从获胜者处偷取 ${siphonAmt} 筹码`);
+            anySpeculatorSiphon = true;
+          } else if (speculator.id === winner.id) {
+            billLines[speculator.id].push(`【截利】生效，但获胜者为自己，筹码未发生转移`);
+          }
+        }
+
+        if (enforcer && card.category === 'positive_mul') {
+          const bonus = Math.floor(giftGain * 0.2);
+          enforcer.chips += bonus;
+          billLines[enforcer.id].push(`【筹衡】触发！系统额外发放 +${bonus} 筹码`);
+          if (bonus > 0) anyEnforcerBonus = true;
         }
       }
 
-      if (winner.role === 'adversary' && adversary) {
-        if (markMode === 'boost_100' && adversary.marks >= 3) {
-          adversary.marks -= 3;
-          addFactor += 1.0;
-          billLines[adversary.id].push(`消耗 3 枚【印记】，本次收益 +100%（翻倍）`);
-        } else if (markMode === 'boost_50' && adversary.marks >= 1) {
-          adversary.marks -= 1;
-          addFactor += 0.5;
-          billLines[adversary.id].push(`消耗 1 枚【印记】，本次馈赠收益 +50%`);
-        } else if (markMode === 'refund_bid' && adversary.marks >= 1 && highestBid > 0) {
-          adversary.marks -= 1;
-          adversary.chips += highestBid;
-          billLines[adversary.id].push(`消耗 1 枚【印记】，挽回本轮出价损失 +${highestBid} 筹码`);
-        }
-      }
-
-      let giftGain = 0;
-      let giftEffectChips = 0; // 用于【截利】计算
-
-      if (card.category === 'positive_add') {
-        giftGain = Math.floor((card.value ?? 0) * addFactor);
-        giftEffectChips = giftGain;
-        winner.chips += giftGain;
-      } else {
-        // positive_mul
-        const effMul = (card.value ?? 1) * addFactor;
-        const afterTotal = Math.floor(winner.chips * effMul);
-        giftGain = Math.max(0, afterTotal - winner.chips);
-        giftEffectChips = afterTotal;
-        winner.chips = Math.max(winner.chips, afterTotal);
-      }
-
-      roundGiftGainForShare = giftGain;
-
-      billLines[winner.id].push(`拍得【${card.label}】，获得 +${giftGain} 筹码`);
       logs.push(
         makeLog(
           state.round,
           'battle',
-          `🏆 ${winnerLabel} 以 ${highestBid} 筹码拍得【${card.label}】，实际收益 +${giftGain} 筹码！`
+          `🏆 本轮馈赠【${card.label}】被以 ${highestBid} 筹码拍走${tieNote}！`
         )
       );
-
-      // 制衡者【平裁】：指定本轮收益者强制扣除 30%
-      if (actions.arbitratorCut && arbitrator && winner.id !== arbitrator.id && giftGain > 0) {
-        const cutAmt = Math.min(winner.chips, Math.floor(giftGain * 0.3));
-        winner.chips -= cutAmt;
-        billLines[winner.id].push(`被制衡者【平裁】强制扣除 30% 收益（-${cutAmt} 筹码）`);
-        billLines[arbitrator.id].push(`【平裁】生效！强制扣除 ${winner.seat}号 ${cutAmt} 筹码`);
+      if (anyArbitratorCut) {
         logs.push(
-          makeLog(
-            state.round,
-            'battle',
-            `⚖️ [平裁] 制衡者对本轮收益者强制扣除 30%（-${cutAmt} 筹码）！`
-          )
+          makeLog(state.round, 'battle', `⚖️ [平裁] 制衡者发动【平裁】，本轮收益者被强制扣除 30% 收益！`)
         );
       }
-
-      // 4. 截利与筹衡结算
-      const speculator = players.find((p) => p.role === 'speculator' && p.alive);
-      if (speculator && actions.speculatorSiphon) {
-        const siphonAmt = Math.min(winner.chips, Math.floor(giftEffectChips * 0.3));
-        if (speculator.id !== winner.id) {
-          winner.chips -= siphonAmt;
-          speculator.chips += siphonAmt;
-          billLines[winner.id].push(`被投机者【截利】偷走 ${siphonAmt} 筹码`);
-          billLines[speculator.id].push(`【截利】生效！从获胜者处偷取 ${siphonAmt} 筹码`);
-          logs.push(
-            makeLog(
-              state.round,
-              'battle',
-              `🦊 [截利] 投机者成功从本轮馈赠中偷取 ${siphonAmt} 筹码！`
-            )
-          );
-        } else {
-          billLines[speculator.id].push(`【截利】生效，但获胜者为自己，筹码未发生转移`);
-        }
-      }
-
-      const enforcer = players.find((p) => p.role === 'enforcer' && p.alive);
-      if (enforcer && card.category === 'positive_mul') {
-        const bonus = Math.floor(giftGain * 0.2);
-        enforcer.chips += bonus;
-        billLines[enforcer.id].push(`【筹衡】触发！系统额外发放 +${bonus} 筹码`);
+      if (anySpeculatorSiphon) {
         logs.push(
-          makeLog(
-            state.round,
-            'battle',
-            `🛡️ [筹衡] 执筹官因本轮倍率馈赠获得系统奖励 +${bonus} 筹码。`
-          )
+          makeLog(state.round, 'battle', `🦊 [截利] 投机者发动【截利】，从本轮馈赠中偷取了筹码！`)
+        );
+      }
+      if (anyEnforcerBonus) {
+        logs.push(
+          makeLog(state.round, 'battle', `🛡️ [筹衡] 执筹官因本轮倍率馈赠获得系统奖励！`)
         );
       }
     } else if (card.category === 'negative') {
-      let victim = winner;
-      if (
-        winner.role === 'arbitrator' &&
-        opts.negativeTransferTargetId &&
-        winner.skills.arbitrator_transfer > 0
-      ) {
-        const t = players.find(
-          (p) => p.id === opts.negativeTransferTargetId && p.alive && p.id !== winner!.id
-        );
-        if (t) {
-          winner.skills.arbitrator_transfer -= 1;
-          victim = t;
-          billLines[winner.id].push(
-            `拍得负面卡【${card.label}】，发动【转移】将其转移给 ${t.seat}号(${t.nickname})！`
+      let anyTransferred = false;
+      for (const winner of winners) {
+        let victim = winner;
+        if (
+          winner.role === 'arbitrator' &&
+          opts.negativeTransferTargetId &&
+          winner.skills.arbitrator_transfer > 0
+        ) {
+          const t = players.find(
+            (p) => p.id === opts.negativeTransferTargetId && p.alive && p.id !== winner.id
           );
-          billLines[t.id].push(
-            `⚠️ 被制衡者【转移】负面馈赠【${card.label}】！`
+          if (t) {
+            winner.skills.arbitrator_transfer -= 1;
+            victim = t;
+            billLines[winner.id].push(
+              `拍得负面卡【${card.label}】，发动【转移】将其转移给 ${t.seat}号(${t.nickname})！`
+            );
+            billLines[t.id].push(`⚠️ 被制衡者【转移】负面馈赠【${card.label}】！`);
+            anyTransferred = true;
+          }
+        }
+
+        if (card.type === 'DIV_2') {
+          const afterChips = Math.floor(victim.chips / 2);
+          const loss = victim.chips - afterChips;
+          victim.chips = afterChips;
+          billLines[victim.id].push(
+            `承受负面卡【${card.label}】，筹码减半（扣除 ${loss} 筹码，剩余 ${afterChips}）`
           );
-          logs.push(
-            makeLog(
-              state.round,
-              'battle',
-              `⚖️ [转移] ${winnerLabel} 拍得【${card.label}】，发动【转移】将负面效果转嫁给 ${t.seat}号(${t.nickname})！`
-            )
-          );
+        } else {
+          const loss = card.value ?? 0;
+          victim.chips = Math.max(0, victim.chips - loss);
+          billLines[victim.id].push(`承受负面卡【${card.label}】，扣除 ${loss} 筹码`);
         }
       }
 
-      if (card.type === 'DIV_2') {
-        const afterChips = Math.floor(victim.chips / 2);
-        const loss = victim.chips - afterChips;
-        victim.chips = afterChips;
-        billLines[victim.id].push(
-          `承受负面卡【${card.label}】，筹码减半（扣除 ${loss} 筹码，剩余 ${afterChips}）`
-        );
+      logs.push(
+        makeLog(
+          state.round,
+          'battle',
+          `💥 本轮负面馈赠【${card.label}】被以 ${highestBid} 筹码拍走${tieNote}！`
+        )
+      );
+      if (anyTransferred) {
         logs.push(
-          makeLog(
-            state.round,
-            'battle',
-            `💥 ${victim.seat}号(${victim.nickname}) 承受负面馈赠【${card.label}】，筹码减半扣除 ${loss} 筹码！`
-          )
-        );
-      } else {
-        const loss = card.value ?? 0;
-        victim.chips = Math.max(0, victim.chips - loss);
-        billLines[victim.id].push(`承受负面卡【${card.label}】，扣除 ${loss} 筹码`);
-        logs.push(
-          makeLog(
-            state.round,
-            'battle',
-            `💥 ${victim.seat}号(${victim.nickname}) 承受负面馈赠【${card.label}】，扣除 ${loss} 筹码！`
-          )
+          makeLog(state.round, 'battle', `⚖️ [转移] 制衡者发动【转移】，将负面效果转嫁给他人！`)
         );
       }
     } else if (card.type === 'EXTRA_SKILL') {
-      const available = getLimitedSkillKeysForRole(winner.role);
-      const chosen =
-        opts.extraSkillKey && available.includes(opts.extraSkillKey)
-          ? opts.extraSkillKey
-          : available[0];
-      if (chosen) {
-        winner.skills[chosen] += 1;
-        billLines[winner.id].push(
-          `拍得【${card.label}】，技能【${SKILL_LABELS[chosen]}】次数 +1`
-        );
-        logs.push(
-          makeLog(
-            state.round,
-            'battle',
-            `✨ ${winnerLabel} 以 ${highestBid} 筹码拍得【${card.label}】，强化了自身技能！`
-          )
-        );
-      } else {
-        billLines[winner.id].push(`拍得【${card.label}】（当前角色无限次技能可增加）`);
-        logs.push(
-          makeLog(
-            state.round,
-            'battle',
-            `✨ ${winnerLabel} 以 ${highestBid} 筹码拍得【${card.label}】。`
-          )
-        );
+      for (const winner of winners) {
+        const available = getLimitedSkillKeysForRole(winner.role);
+        const chosenKey = opts.extraSkillChoices?.[winner.id];
+        const chosen =
+          chosenKey && available.includes(chosenKey) ? chosenKey : available[0];
+        if (chosen) {
+          winner.skills[chosen] += 1;
+          billLines[winner.id].push(
+            `拍得【${card.label}】，技能【${SKILL_LABELS[chosen]}】次数 +1`
+          );
+        } else {
+          billLines[winner.id].push(`拍得【${card.label}】（当前角色无限次技能可增加）`);
+        }
       }
+      logs.push(
+        makeLog(
+          state.round,
+          'battle',
+          `✨ 本轮馈赠【${card.label}】被以 ${highestBid} 筹码拍走${tieNote}！`
+        )
+      );
     } else if (card.type === 'PLUNDER_50') {
-      const others = players.filter((p) => p.alive && p.id !== winner!.id);
-      const target =
-        others.find((p) => p.id === opts.plunderTargetId) ?? others[0];
-      if (target) {
-        if (opts.arbitratorTransferredPlunder && arbitrator && arbitrator.skills.arbitrator_transfer > 0) {
-          arbitrator.skills.arbitrator_transfer -= 1;
-          billLines[arbitrator.id].push(
-            `发动【转移】将【${card.label}】转移给 ${target.seat}号(${target.nickname})！`
-          );
-          logs.push(
-            makeLog(
-              state.round,
-              'battle',
-              `⚖️ [转移] 制衡者发动【转移】，将【${card.label}】目标转移至 ${target.seat}号(${target.nickname})！`
-            )
-          );
-        }
+      let anyTransferred = false;
+      for (const winner of winners) {
+        const others = players.filter((p) => p.alive && p.id !== winner.id);
+        const chosenTargetId = opts.plunderTargets?.[winner.id] ?? opts.plunderTargetId;
+        const target = others.find((p) => p.id === chosenTargetId) ?? others[0];
+        if (target) {
+          if (
+            opts.arbitratorTransferredPlunders?.[winner.id] &&
+            arbitrator &&
+            arbitrator.skills.arbitrator_transfer > 0
+          ) {
+            arbitrator.skills.arbitrator_transfer -= 1;
+            billLines[arbitrator.id].push(
+              `发动【转移】将【${card.label}】转移给 ${target.seat}号(${target.nickname})！`
+            );
+            anyTransferred = true;
+          }
 
-        const plundered = Math.floor(target.chips * 0.5);
-        target.chips -= plundered;
-        winner.chips += plundered;
-        billLines[winner.id].push(
-          `拍得【${card.label}】，从 ${target.seat}号(${target.nickname}) 掠夺 ${plundered} 筹码`
-        );
-        billLines[target.id].push(
-          `被 ${winnerLabel} 发动【掠夺一半筹码】，损失 ${plundered} 筹码`
-        );
+          const plundered = Math.floor(target.chips * 0.5);
+          target.chips -= plundered;
+          winner.chips += plundered;
+          billLines[winner.id].push(
+            `拍得【${card.label}】，从 ${target.seat}号(${target.nickname}) 掠夺 ${plundered} 筹码`
+          );
+          billLines[target.id].push(
+            `被发动【掠夺一半筹码】，损失 ${plundered} 筹码`
+          );
+
+          if (actions.arbitratorCut && arbitrator && winner.id !== arbitrator.id && plundered > 0) {
+            const cutAmt = Math.min(winner.chips, Math.floor(plundered * 0.3));
+            winner.chips -= cutAmt;
+            billLines[winner.id].push(`被制衡者【平裁】强制扣除 30% 掠夺收益（-${cutAmt} 筹码）`);
+            billLines[arbitrator.id].push(`【平裁】生效！强制扣除 ${winner.seat}号 ${cutAmt} 筹码`);
+          }
+        }
+      }
+      logs.push(
+        makeLog(
+          state.round,
+          'battle',
+          `🏴‍☠️ 本轮馈赠【${card.label}】被以 ${highestBid} 筹码拍走${tieNote}！`
+        )
+      );
+      if (anyTransferred) {
         logs.push(
-          makeLog(
-            state.round,
-            'battle',
-            `🏴‍☠️ ${winnerLabel} 拍得【${card.label}】，从 ${target.seat}号(${target.nickname}) 掠夺了 ${plundered} 筹码！`
-          )
+          makeLog(state.round, 'battle', `⚖️ [转移] 制衡者发动【转移】，将【${card.label}】目标转移给他人！`)
         );
-
-        if (actions.arbitratorCut && arbitrator && winner.id !== arbitrator.id && plundered > 0) {
-          const cutAmt = Math.min(winner.chips, Math.floor(plundered * 0.3));
-          winner.chips -= cutAmt;
-          billLines[winner.id].push(`被制衡者【平裁】强制扣除 30% 掠夺收益（-${cutAmt} 筹码）`);
-          billLines[arbitrator.id].push(`【平裁】生效！强制扣除 ${winner.seat}号 ${cutAmt} 筹码`);
-        }
       }
     }
   }
 
   // 4b. 逆命者未拍得时的【消耗印记】结算（挽回出价 or 获得他人20%收益）
-  if (adversary && (!winner || winner.id !== adversary.id)) {
+  if (adversary && !winnerIds.includes(adversary.id)) {
     const advBid = actions.bids[adversary.id] ?? 0;
     if (markMode === 'refund_bid' && adversary.marks >= 1 && advBid > 0) {
       adversary.marks -= 1;
@@ -1213,11 +1341,11 @@ function finalizeSettlement(
     } else if (
       markMode === 'share_20' &&
       adversary.marks >= 2 &&
-      winner &&
-      roundGiftGainForShare > 0
+      winners.length > 0 &&
+      totalGiftGainForShare > 0
     ) {
       adversary.marks -= 2;
-      const share = Math.floor(roundGiftGainForShare * 0.2);
+      const share = Math.floor(totalGiftGainForShare * 0.2);
       adversary.chips += share;
       billLines[adversary.id].push(
         `消耗 2 枚【印记】，获得不属于自己馈赠的 20% 收益 +${share} 筹码（对方不扣除）`
@@ -1226,7 +1354,7 @@ function finalizeSettlement(
         makeLog(
           state.round,
           'battle',
-          `🔥 逆命者消耗 2 枚印记，额外获得本轮馈赠 20% 收益（+${share} 筹码）！`
+          `🔥 逆命者消耗 2 枚印记，额外获得了本轮馈赠 20% 收益！`
         )
       );
     }
@@ -1289,12 +1417,8 @@ function finalizeSettlement(
   const isGameOver = aliveAfter.length <= 1 || state.round >= state.maxRounds;
 
   const summary = `第 ${state.round} 轮馈赠：【${card.label}】${
-    winner
-      ? `｜拍得者：${
-          state.settings.anonymousAuctionWinner
-            ? '匿名玩家'
-            : `${winner.seat}号(${winner.nickname})`
-        }（出价 ${highestBid}）`
+    winners.length > 0
+      ? `｜成交价：${highestBid} 筹码${winners.length > 1 ? `（${winners.length}人同享）` : ''}`
       : '｜流拍'
   }`;
 
@@ -1306,7 +1430,7 @@ function finalizeSettlement(
     lastRoundSummary: summary,
     phase: 'settlement',
     paused: false,
-    phaseEndsAt: Date.now() + state.settings.settlementDurationSec * 1000,
+    phaseEndsAt: null,
     remainingSecondsWhenPaused: null,
   };
 

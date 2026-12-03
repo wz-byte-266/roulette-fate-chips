@@ -37,7 +37,7 @@ export const SpecialChoiceModal: React.FC<{
       <div className="w-full max-w-md bg-[#121118] border border-amber-400/60 rounded-2xl p-5 space-y-4 shadow-2xl gold-glow">
         <div className="flex items-center gap-2 text-amber-300 font-extrabold text-base">
           <Sparkles className="w-5 h-5" />
-          <span>轮盘特殊决策（请于 20 秒内选择）</span>
+          <span>轮盘特殊决策</span>
         </div>
 
         {pending.type === 'EXTRA_SKILL' && (
@@ -97,7 +97,9 @@ export const SpecialChoiceModal: React.FC<{
                 .filter(
                   (p) =>
                     pending.card.type !== 'PLUNDER_50' ||
-                    p.id !== pending.remainingSettlementData?.winnerId
+                    p.id !==
+                      (pending.remainingSettlementData?.currentTargetWinnerId ??
+                        pending.remainingSettlementData?.winnerIds?.[0])
                 )
                 .map((p) => (
                   <button
@@ -122,8 +124,9 @@ export const SpecialChoiceModal: React.FC<{
         )}
 
         {pending.type === 'ADVERSARY_MARKS' && (() => {
-          const isWinner = pending.remainingSettlementData?.winnerId === self.id;
-          const hasWinner = Boolean(pending.remainingSettlementData?.winnerId);
+          const winnerIds = pending.remainingSettlementData?.winnerIds ?? [];
+          const isWinner = winnerIds.includes(self.id);
+          const hasWinner = winnerIds.length > 0;
           const isPositive =
             pending.card.category === 'positive_add' ||
             pending.card.category === 'positive_mul';
