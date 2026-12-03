@@ -482,79 +482,7 @@ export function beginSettlement(state: GameState): EngineOutput {
     actions.speculatorSiphon = false;
   }
 
-  // 2. 保安与小偷判定（每轮均可用，不可连续两轮对同一人发动）
-  const enforcer = players.find((p) => p.role === 'enforcer' && p.alive);
-  let activeGuardTargetId: string | null = null;
-  if (enforcer && actions.guardTargetId) {
-    const targetExists = players.some((p) => p.id === actions.guardTargetId && p.alive);
-    if (targetExists && actions.guardTargetId !== enforcer.lastGuardTargetId) {
-      enforcer.lastGuardTargetId = actions.guardTargetId;
-      activeGuardTargetId = actions.guardTargetId;
-      const gTarget = players.find((p) => p.id === activeGuardTargetId)!;
-      billLines[enforcer.id].push(
-        `发动【看管】守护 ${gTarget.seat}号(${gTarget.nickname})`
-      );
-    } else {
-      enforcer.lastGuardTargetId = null;
-    }
-  } else if (enforcer) {
-    enforcer.lastGuardTargetId = null;
-  }
-
-  let stolenOccurredOnAdversary = false;
-  if (speculator && actions.stealTargetId) {
-    const target = players.find((p) => p.id === actions.stealTargetId && p.alive);
-    if (target && target.id !== speculator.id && target.id !== speculator.lastStealTargetId) {
-      speculator.lastStealTargetId = target.id;
-
-      if (activeGuardTargetId === target.id && enforcer) {
-        // 被执筹官捕获！扣除 15 枚筹码给执筹官，不足 15 直接破产
-        const penalty = Math.min(speculator.chips, 15);
-        const bankruptByGuard = speculator.chips < 15;
-        speculator.chips = bankruptByGuard ? 0 : speculator.chips - 15;
-        enforcer.chips += penalty;
-        billLines[speculator.id].push(
-          bankruptByGuard
-            ? `⚠️ 【偷盗】${target.seat}号 失败！被执筹官捕获，筹码不足 15 直接破产（交出 ${penalty} 筹码）`
-            : `⚠️ 【偷盗】${target.seat}号 失败！被执筹官捕获，惩戒扣除 15 筹码给执筹官`
-        );
-        billLines[enforcer.id].push(
-          `🚨 【看管】成功捕获偷盗者！获得罚金 +${penalty} 筹码`
-        );
-        logs.push(
-          makeLog(
-            state.round,
-            'battle',
-            `🚨 [秩序铁律] 小偷（投机者）本轮作案时被执筹官【看管】当场捕获！偷盗失败，${
-              bankruptByGuard ? '筹码不足 15 直接破产' : '被罚扣 15 枚筹码给执筹官'
-            }！`
-          )
-        );
-      } else {
-        const stolen = Math.floor(target.chips * 0.1);
-        target.chips -= stolen;
-        speculator.chips += stolen;
-        if (target.role === 'adversary' && stolen > 0) {
-          stolenOccurredOnAdversary = true;
-        }
-        billLines[speculator.id].push(
-          `发动【偷盗】成功从 ${target.seat}号 窃取 ${stolen} 筹码`
-        );
-        billLines[target.id].push(`遭遇暗影窃手【偷盗】，损失 ${stolen} 筹码`);
-        logs.push(
-          makeLog(
-            state.round,
-            'battle',
-            `🦊 [暗影窃手] 本轮有小偷作案成功，窃取了一名玩家的筹码！`
-          )
-        );
-      }
-    } else {
-      speculator.lastStealTargetId = null;
-    }
-  } else if (speculator) {
-    speculator.lastStealTargetId = null;
-  }
+  const stolenOccurredOnAdversary = false;
 
   // 3. 找出最高出价者
   const aliveBidders = players.filter((p) => p.alive && (actions.bids[p.id] ?? 0) > 0);
@@ -1200,7 +1128,7 @@ function finalizeSettlement(
         );
       }
     } else if (card.category === 'negative') {
-      let anyTransferred = false;
+      const transferredTargets: PlayerState[] = [];
       for (const winner of winners) {
         let victim = winner;
         if (
@@ -1218,7 +1146,7 @@ function finalizeSettlement(
               `拍得负面卡【${card.label}】，发动【转移】将其转移给 ${t.seat}号(${t.nickname})！`
             );
             billLines[t.id].push(`⚠️ 被制衡者【转移】负面馈赠【${card.label}】！`);
-            anyTransferred = true;
+            transferredTargets.push(t);
           }
         }
 
@@ -1243,9 +1171,14 @@ function finalizeSettlement(
           `💥 本轮负面馈赠【${card.label}】被以 ${highestBid} 筹码拍走${tieNote}！`
         )
       );
-      if (anyTransferred) {
+      if (transferredTargets.length > 0) {
+        const targetNames = transferredTargets.map((t) => `${t.seat}号`).join('、');
         logs.push(
-          makeLog(state.round, 'battle', `⚖️ [转移] 制衡者发动【转移】，将负面效果转嫁给他人！`)
+          makeLog(
+            state.round,
+            'battle',
+            `⚖️ [转移] 制衡者发动【转移】，将负面效果转嫁给 ${targetNames} 玩家！`
+          )
         );
       }
     } else if (card.type === 'EXTRA_SKILL') {
@@ -1271,7 +1204,7 @@ function finalizeSettlement(
         )
       );
     } else if (card.type === 'PLUNDER_50') {
-      let anyTransferred = false;
+      const transferredTargets: PlayerState[] = [];
       for (const winner of winners) {
         const others = players.filter((p) => p.alive && p.id !== winner.id);
         const chosenTargetId = opts.plunderTargets?.[winner.id] ?? opts.plunderTargetId;
@@ -1286,7 +1219,7 @@ function finalizeSettlement(
             billLines[arbitrator.id].push(
               `发动【转移】将【${card.label}】转移给 ${target.seat}号(${target.nickname})！`
             );
-            anyTransferred = true;
+            transferredTargets.push(target);
           }
 
           const plundered = Math.floor(target.chips * 0.5);
@@ -1314,9 +1247,14 @@ function finalizeSettlement(
           `🏴‍☠️ 本轮馈赠【${card.label}】被以 ${highestBid} 筹码拍走${tieNote}！`
         )
       );
-      if (anyTransferred) {
+      if (transferredTargets.length > 0) {
+        const targetNames = transferredTargets.map((t) => `${t.seat}号`).join('、');
         logs.push(
-          makeLog(state.round, 'battle', `⚖️ [转移] 制衡者发动【转移】，将【${card.label}】目标转移给他人！`)
+          makeLog(
+            state.round,
+            'battle',
+            `⚖️ [转移] 制衡者发动【转移】，将【${card.label}】目标转移给 ${targetNames} 玩家！`
+          )
         );
       }
     }
@@ -1373,6 +1311,75 @@ function finalizeSettlement(
       profiteer.chips += 10;
       billLines[profiteer.id].push(`【冷场红利】触发：当轮无人出价，额外获得 +10 筹码`);
     }
+  }
+
+  // 5b. 执筹官【看管】与投机者【偷盗】最后结算（在拍品、逆命者印记挽回等所有筹码变动之后执行）
+  let activeGuardTargetId: string | null = null;
+  if (enforcer && actions.guardTargetId) {
+    const targetExists = players.some((p) => p.id === actions.guardTargetId && p.alive);
+    if (targetExists && actions.guardTargetId !== enforcer.lastGuardTargetId) {
+      enforcer.lastGuardTargetId = actions.guardTargetId;
+      activeGuardTargetId = actions.guardTargetId;
+      const gTarget = players.find((p) => p.id === activeGuardTargetId)!;
+      billLines[enforcer.id].push(
+        `发动【看管】守护 ${gTarget.seat}号(${gTarget.nickname})`
+      );
+    } else {
+      enforcer.lastGuardTargetId = null;
+    }
+  } else if (enforcer) {
+    enforcer.lastGuardTargetId = null;
+  }
+
+  if (speculator && actions.stealTargetId) {
+    const target = players.find((p) => p.id === actions.stealTargetId && p.alive);
+    if (target && target.id !== speculator.id && target.id !== speculator.lastStealTargetId) {
+      speculator.lastStealTargetId = target.id;
+
+      if (activeGuardTargetId === target.id && enforcer) {
+        // 被执筹官捕获！扣除 15 枚筹码给执筹官，不足 15 直接破产
+        const penalty = Math.min(speculator.chips, 15);
+        const bankruptByGuard = speculator.chips < 15;
+        speculator.chips = bankruptByGuard ? 0 : speculator.chips - 15;
+        enforcer.chips += penalty;
+        billLines[speculator.id].push(
+          bankruptByGuard
+            ? `⚠️ 【偷盗】${target.seat}号 失败！被执筹官捕获，筹码不足 15 直接破产（交出 ${penalty} 筹码）`
+            : `⚠️ 【偷盗】${target.seat}号 失败！被执筹官捕获，惩戒扣除 15 筹码给执筹官`
+        );
+        billLines[enforcer.id].push(
+          `🚨 【看管】成功捕获偷盗者！获得罚金 +${penalty} 筹码`
+        );
+        logs.push(
+          makeLog(
+            state.round,
+            'battle',
+            `🚨 [秩序铁律] 小偷（投机者）本轮作案时被执筹官【看管】当场捕获！偷盗失败，${
+              bankruptByGuard ? '筹码不足 15 直接破产' : '被罚扣 15 枚筹码给执筹官'
+            }！`
+          )
+        );
+      } else {
+        const stolen = Math.floor(target.chips * 0.1);
+        target.chips -= stolen;
+        speculator.chips += stolen;
+        billLines[speculator.id].push(
+          `发动【偷盗】成功从 ${target.seat}号 窃取 ${stolen} 筹码`
+        );
+        billLines[target.id].push(`遭遇暗影窃手【偷盗】，损失 ${stolen} 筹码`);
+        logs.push(
+          makeLog(
+            state.round,
+            'battle',
+            `🦊 [暗影窃手] 本轮有小偷作案成功，窃取了一名玩家 ${stolen} 筹码！`
+          )
+        );
+      }
+    } else {
+      speculator.lastStealTargetId = null;
+    }
+  } else if (speculator) {
+    speculator.lastStealTargetId = null;
   }
 
   // 5c. 破产淘汰 & 逐利者【破产红利】(+20)

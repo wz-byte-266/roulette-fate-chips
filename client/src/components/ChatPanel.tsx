@@ -36,6 +36,9 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
   const [hostConvFilter, setHostConvFilter] = useState<string>('ALL');
   const listRef = useRef<HTMLDivElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
+  const shouldAutoScrollRef = useRef(true);
+  const prevTabKeyRef = useRef<string>('');
+  const prevMsgCountRef = useRef<number>(0);
 
   const otherPlayers: PlayerView[] = room.players.filter(
     (p) => p.id !== room.viewerId
@@ -45,17 +48,61 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
   const isPrivateLocked =
     room.phase === 'bidding' && room.settings.lockPrivateChatInBidding;
 
+  const publicLogs = room.logs.filter(
+    (l) => l.type === 'public' || l.type === 'whisper_notice' || l.type === 'system'
+  );
+  const battleLogs = room.logs.filter(
+    (l) => l.type === 'battle' || l.type === 'host_audit' || l.type === 'system'
+  );
+
+  const activeThread = activePeerId ? room.privateThreads[activePeerId] ?? [] : [];
+
+  const hostPrivateCount =
+    room.isHost && room.allPrivateThreads
+      ? hostConvFilter === 'ALL'
+        ? room.allPrivateThreads.reduce((s, t) => s + t.messages.length, 0)
+        : room.allPrivateThreads.find((t) => t.convKey === hostConvFilter)?.messages.length ?? 0
+      : 0;
+
+  const currentTabKey = `${activeTab}:${activePeerId ?? ''}:${hostConvFilter}`;
+  const currentMsgCount =
+    activeTab === 'public'
+      ? publicLogs.length
+      : activeTab === 'battle'
+      ? battleLogs.length + room.myBills.length
+      : room.isHost && room.allPrivateThreads
+      ? hostPrivateCount
+      : activeThread.length;
+
+  const handleListScroll = () => {
+    const el = listRef.current;
+    if (!el) return;
+    const distanceToBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+    shouldAutoScrollRef.current = distanceToBottom <= 48;
+  };
+
   // 打开或切换标签/私聊对象时，直接瞬时定位到最底部（无滚动动画）
   useLayoutEffect(() => {
     if (listRef.current) {
       listRef.current.scrollTop = listRef.current.scrollHeight;
     }
-  }, [activeTab, activePeerId]);
+    shouldAutoScrollRef.current = true;
+    prevTabKeyRef.current = currentTabKey;
+    prevMsgCountRef.current = currentMsgCount;
+  }, [activeTab, activePeerId, hostConvFilter]);
 
-  // 有新消息到达时平滑滚动到底部
+  // 仅当当前标签实际有新消息到达，且玩家处于底部附近时才平滑滚动到底部
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [room.logs.length, room.privateThreads]);
+    if (prevTabKeyRef.current !== currentTabKey) {
+      prevTabKeyRef.current = currentTabKey;
+      prevMsgCountRef.current = currentMsgCount;
+      return;
+    }
+    if (currentMsgCount > prevMsgCountRef.current && shouldAutoScrollRef.current) {
+      bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+    }
+    prevMsgCountRef.current = currentMsgCount;
+  }, [currentTabKey, currentMsgCount]);
 
   const handleSend = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -68,6 +115,7 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
       } else if (activeTab === 'private' && activePeerId) {
         await emitAck('chat:private', { targetId: activePeerId, text: clean });
       }
+      shouldAutoScrollRef.current = true;
       setText('');
     } catch (err) {
       onError(err instanceof Error ? err.message : '发送失败');
@@ -75,15 +123,6 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
       setSending(false);
     }
   };
-
-  const publicLogs = room.logs.filter(
-    (l) => l.type === 'public' || l.type === 'whisper_notice' || l.type === 'system'
-  );
-  const battleLogs = room.logs.filter(
-    (l) => l.type === 'battle' || l.type === 'host_audit' || l.type === 'system'
-  );
-
-  const activeThread = activePeerId ? room.privateThreads[activePeerId] ?? [] : [];
 
   return (
     <div className="flex flex-col h-full bg-[#111116] border border-amber-500/25 rounded-2xl overflow-hidden">
@@ -190,7 +229,11 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
       )}
 
       {/* Message Body */}
-      <div ref={listRef} className="flex-1 overflow-y-auto p-3 space-y-2 text-xs">
+      <div
+        ref={listRef}
+        onScroll={handleListScroll}
+        className="flex-1 overflow-y-auto p-3 space-y-2 text-xs"
+      >
         {activeTab === 'public' && (
           <>
             {publicLogs.map((l) => (

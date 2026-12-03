@@ -1,10 +1,14 @@
 import React, { useState } from 'react';
 import {
+  ArrowLeftRight,
   Crown,
+  Eye,
   FastForward,
   Flag,
   RotateCcw,
   SkipForward,
+  UserMinus,
+  Users,
   Wrench,
   X,
 } from 'lucide-react';
@@ -167,6 +171,167 @@ export const HostConsole: React.FC<HostConsoleProps> = ({
           当前你作为参战玩家下场游戏，为保证公平，上帝视角秘密数据已隐藏。
         </div>
       )}
+
+      {/* 成员管理（玩家 & 观战席） */}
+      <div className="pt-2 border-t border-zinc-800 space-y-2.5">
+        <div className="flex items-center justify-between text-xs">
+          <div className="flex items-center gap-1.5 font-semibold text-zinc-200">
+            <Users className="w-3.5 h-3.5 text-amber-400" />
+            <span>成员管理（身份互换 &amp; 移除）</span>
+          </div>
+          {room.phase !== 'lobby' && (
+            <span className="text-[11px] text-zinc-500">
+              {room.phase === 'finished'
+                ? '已结束：可移除成员，切换身份需先重置回大厅'
+                : '游戏进行中：仅可移除观战者'}
+            </span>
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-xs">
+          {/* 参战玩家列表 */}
+          <div className="bg-zinc-900/60 border border-zinc-800 rounded-xl p-2.5 space-y-1.5">
+            <div className="flex items-center justify-between text-[11px] text-zinc-400 pb-1 border-b border-zinc-800/80">
+              <span className="font-semibold text-amber-300">
+                参战玩家（{room.players.length}/7）
+              </span>
+            </div>
+            {room.players.length === 0 ? (
+              <div className="text-[11px] text-zinc-500 py-2 text-center">暂无参战玩家</div>
+            ) : (
+              <div className="space-y-1 max-h-48 overflow-y-auto pr-0.5">
+                {room.players.map((p) => (
+                  <div
+                    key={p.id}
+                    className="flex items-center justify-between gap-2 bg-zinc-950/60 border border-zinc-800/70 rounded-lg px-2 py-1.5"
+                  >
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span className="px-1.5 py-0.5 rounded bg-zinc-800 text-[10px] font-bold text-zinc-300 shrink-0">
+                        {p.seat}号
+                      </span>
+                      <span className="truncate text-zinc-200 font-medium">
+                        {p.nickname}
+                      </span>
+                      {p.isBot && (
+                        <span className="px-1 py-0.5 rounded bg-sky-500/15 text-sky-300 text-[10px] shrink-0">
+                          AI
+                        </span>
+                      )}
+                      {!p.connected && !p.isBot && (
+                        <span className="px-1 py-0.5 rounded bg-zinc-800 text-zinc-400 text-[10px] shrink-0">
+                          离线
+                        </span>
+                      )}
+                    </div>
+                    {p.id !== room.viewerId && (
+                      <div className="flex items-center gap-1 shrink-0">
+                        {!p.isBot && (
+                          <button
+                            disabled={room.phase !== 'lobby'}
+                            onClick={() =>
+                              run(() =>
+                                emitAck('host:switchUserRole', {
+                                  targetId: p.id,
+                                  targetMode: 'spectator',
+                                })
+                              )
+                            }
+                            title="转为观战席"
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/30 text-[11px] text-sky-300 disabled:opacity-35 transition"
+                          >
+                            <ArrowLeftRight className="w-3 h-3" />
+                            <span>转观众</span>
+                          </button>
+                        )}
+                        <button
+                          disabled={room.phase !== 'lobby' && room.phase !== 'finished'}
+                          onClick={() =>
+                            run(() =>
+                              emitAck('host:removeUser', { targetId: p.id })
+                            )
+                          }
+                          title="移出房间"
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded bg-red-500/15 hover:bg-red-500/25 border border-red-500/30 text-[11px] text-red-300 disabled:opacity-35 transition"
+                        >
+                          <UserMinus className="w-3 h-3" />
+                          <span>移除</span>
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* 观战席列表 */}
+          <div className="bg-zinc-900/60 border border-zinc-800 rounded-xl p-2.5 space-y-1.5">
+            <div className="flex items-center justify-between text-[11px] text-zinc-400 pb-1 border-b border-zinc-800/80">
+              <span className="flex items-center gap-1 font-semibold text-sky-300">
+                <Eye className="w-3 h-3" />
+                观战席（{room.spectators.length} 人）
+              </span>
+            </div>
+            {room.spectators.length === 0 ? (
+              <div className="text-[11px] text-zinc-500 py-2 text-center">暂无观战者</div>
+            ) : (
+              <div className="space-y-1 max-h-48 overflow-y-auto pr-0.5">
+                {room.spectators.map((s) => (
+                  <div
+                    key={s.id}
+                    className="flex items-center justify-between gap-2 bg-zinc-950/60 border border-zinc-800/70 rounded-lg px-2 py-1.5"
+                  >
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span className="truncate text-zinc-200 font-medium">
+                        {s.nickname}
+                      </span>
+                      {!s.connected && (
+                        <span className="px-1 py-0.5 rounded bg-zinc-800 text-zinc-400 text-[10px] shrink-0">
+                          离线
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        disabled={room.phase !== 'lobby' || room.players.length >= 7}
+                        onClick={() =>
+                          run(() =>
+                            emitAck('host:switchUserRole', {
+                              targetId: s.id,
+                              targetMode: 'player',
+                            })
+                          )
+                        }
+                        title={
+                          room.players.length >= 7
+                            ? '牌桌已满 7 人'
+                            : '转为参战玩家'
+                        }
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-[11px] text-amber-300 disabled:opacity-35 transition"
+                      >
+                        <ArrowLeftRight className="w-3 h-3" />
+                        <span>转玩家</span>
+                      </button>
+                      <button
+                        onClick={() =>
+                          run(() =>
+                            emitAck('host:removeUser', { targetId: s.id })
+                          )
+                        }
+                        title="移出房间"
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded bg-red-500/15 hover:bg-red-500/25 border border-red-500/30 text-[11px] text-red-300 transition"
+                      >
+                        <UserMinus className="w-3 h-3" />
+                        <span>移除</span>
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
 
       {/* 兜底微调工具 */}
       {room.players.length > 0 && (

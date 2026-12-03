@@ -264,6 +264,7 @@ export function createDeck(): CardDef[] {
     'MUL_5',
     'ADD_20',
     'MUL_3',
+    'ADD_20',
   ];
   const shuffledRest = shuffleArray(poolTypes).map((t, idx) => makeCard(`c_r${idx + 2}_${t}`, t));
   return [round1, ...shuffledRest];

@@ -72,9 +72,37 @@ export function App() {
       prevPhaseRef.current = next.phase;
 
       setRoom(next);
+
+      const rawSession = sessionStorage.getItem('rfc_session');
+      if (rawSession) {
+        try {
+          const parsed = JSON.parse(rawSession) as {
+            roomCode?: string;
+            userId?: string;
+            nickname?: string;
+            mode?: ViewMode;
+          };
+          if (parsed.mode !== next.mode) {
+            sessionStorage.setItem(
+              'rfc_session',
+              JSON.stringify({ ...parsed, mode: next.mode })
+            );
+          }
+        } catch {
+          // ignore invalid session json
+        }
+      }
+    };
+
+    const onKicked = (payload?: { reason?: string }) => {
+      sessionStorage.removeItem('rfc_session');
+      setRoom(null);
+      setShowHostConsole(false);
+      showError(payload?.reason || '你已被房主移出房间');
     };
 
     socket.on('room:state', onRoomState);
+    socket.on('room:kicked', onKicked);
 
     const restoreSession = async () => {
       const raw = sessionStorage.getItem('rfc_session');
@@ -113,6 +141,7 @@ export function App() {
 
     return () => {
       socket.off('room:state', onRoomState);
+      socket.off('room:kicked', onKicked);
       socket.off('connect', restoreSession);
     };
   }, []);

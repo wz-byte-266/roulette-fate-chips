@@ -86,8 +86,9 @@ describe('gameEngine (new rules)', () => {
     assert.ok(!battleText.includes('2号'));
     assert.ok(!battleText.includes('实际收益'));
 
-    // Thief success log must be public, without revealing Player1 / 1号
+    // Thief success log must be public, reveal stolen amount (2 筹码), without revealing Player1 / 1号
     assert.ok(battleText.includes('小偷作案成功'));
+    assert.ok(battleText.includes('2 筹码'));
     assert.ok(!battleText.includes('Player1'));
     assert.ok(!battleText.includes('1号'));
 
@@ -265,6 +266,8 @@ describe('gameEngine (new rules)', () => {
     assert.equal(p2.chips, 0);
     assert.equal(p2.alive, false);
     assert.equal(p1.chips, 45); // 20 + 5 (复利) + 20 (破产红利)
+    const battleText = fin.logs.filter((l) => l.type === 'battle').map((l) => l.text).join('\n');
+    assert.ok(battleText.includes('2号'));
   });
 
   it('adversary starts with 5 marks and can spend 2 marks for 20% of another player positive gain', () => {
@@ -283,14 +286,36 @@ describe('gameEngine (new rules)', () => {
     assert.equal(p6.marks, 3); // 5 - 2
   });
 
-  it('createDeck matches the 15-round card pool in rules', () => {
+  it('speculator 偷盗 settles last, after adversary all-in refund_bid', () => {
+    let s = makeReady7PlayerState();
+    s.players = s.players.map((p) => (p.id === 'p2' ? { ...p, chips: 30 } : p));
+    s = setStealTarget(s, 'p5', 'p6'); // speculator steals from adversary
+    s = enterBiddingPhase(s).state;
+    s = submitBid(s, 'p2', 25).state; // p2 outbids p6
+    s = submitBid(s, 'p6', 20).state; // adversary goes all-in (0 chips left after bid)
+
+    const pre = beginSettlement(s);
+    assert.equal(pre.state.phase, 'special_choice');
+    assert.equal(pre.state.pendingDecision?.type, 'ADVERSARY_MARKS');
+
+    const fin = resolveSpecialDecision(pre.state, 'p6', { adversaryMarkMode: 'refund_bid' });
+    const p5 = fin.state.players.find((p) => p.id === 'p5')!;
+    const p6 = fin.state.players.find((p) => p.id === 'p6')!;
+    // p6 recovers 20 chips first, then p5 steals floor(20 * 0.1) = 2 chips
+    assert.equal(p6.chips, 18);
+    assert.equal(p6.alive, true);
+    assert.equal(p6.marks, 4);
+    assert.equal(p5.chips, 22);
+  });
+
+  it('createDeck matches the 16-card pool (1 remaining after 15 rounds)', () => {
     const deck = createDeck();
-    assert.equal(deck.length, 15);
+    assert.equal(deck.length, 16);
     assert.equal(deck[0].type, 'ADD_20');
     const rest = deck.slice(1);
     const count = (t: string) => rest.filter((c) => c.type === t).length;
     assert.equal(count('ADD_15'), 1);
-    assert.equal(count('ADD_20'), 2);
+    assert.equal(count('ADD_20'), 3);
     assert.equal(count('SUB_10'), 1);
     assert.equal(count('SUB_20'), 1);
     assert.equal(count('DIV_2'), 1);

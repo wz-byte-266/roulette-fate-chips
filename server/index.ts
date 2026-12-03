@@ -99,6 +99,27 @@ io.on('connection', (socket) => {
   );
 
   socket.on(
+    'host:removeUser',
+    safeHandler((payload: { targetId: string }, ack?: (res: unknown) => void) => {
+      roomManager.hostRemoveUser(socket.id, payload.targetId);
+      ack?.({ ok: true });
+    })
+  );
+
+  socket.on(
+    'host:switchUserRole',
+    safeHandler(
+      (
+        payload: { targetId: string; targetMode: 'player' | 'spectator' },
+        ack?: (res: unknown) => void
+      ) => {
+        roomManager.hostSwitchUserRole(socket.id, payload.targetId, payload.targetMode);
+        ack?.({ ok: true });
+      }
+    )
+  );
+
+  socket.on(
     'host:startGame',
     safeHandler((ack?: (res: unknown) => void) => {
       roomManager.hostStartGame(socket.id);

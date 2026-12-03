@@ -372,6 +372,120 @@ export class RoomManager {
     this.broadcastRoomState(roomCode);
   }
 
+  public hostRemoveUser(socketId: string, targetId: string) {
+    const { room, userId, roomCode } = this.getUserContext(socketId);
+    if (room.state.hostId !== userId) throw new Error('仅房主可管理用户');
+    if (targetId === room.state.hostId) throw new Error('无法移除房主自己');
+
+    const playerIdx = room.state.players.findIndex((p) => p.id === targetId);
+    if (playerIdx !== -1) {
+      if (room.state.phase !== 'lobby' && room.state.phase !== 'finished') {
+        throw new Error('游戏进行中不可移除参战玩家，请先重置回大厅或等待本局结束');
+      }
+      const [removed] = room.state.players.splice(playerIdx, 1);
+      if (removed.socketId) {
+        this.socketToUser.delete(removed.socketId);
+        this.io.to(removed.socketId).emit('room:kicked', {
+          reason: '你已被房主移出房间',
+        });
+      }
+      this.addLog(
+        room,
+        'host_audit',
+        `🚪 房主移除了玩家 ${removed.seat}号(${removed.nickname})`
+      );
+      this.broadcastRoomState(roomCode);
+      return;
+    }
+
+    const specIdx = room.state.spectators.findIndex((s) => s.id === targetId);
+    if (specIdx !== -1) {
+      const [removed] = room.state.spectators.splice(specIdx, 1);
+      if (removed.socketId) {
+        this.socketToUser.delete(removed.socketId);
+        this.io.to(removed.socketId).emit('room:kicked', {
+          reason: '你已被房主移出房间',
+        });
+      }
+      this.addLog(room, 'host_audit', `🚪 房主移除了观战者 ${removed.nickname}`);
+      this.broadcastRoomState(roomCode);
+      return;
+    }
+
+    throw new Error('未找到目标用户');
+  }
+
+  public hostSwitchUserRole(
+    socketId: string,
+    targetId: string,
+    targetMode: 'player' | 'spectator'
+  ) {
+    const { room, userId, roomCode } = this.getUserContext(socketId);
+    if (room.state.hostId !== userId) throw new Error('仅房主可切换用户身份');
+    if (room.state.phase !== 'lobby') {
+      throw new Error('仅在大厅准备阶段可切换玩家/观众身份');
+    }
+    if (targetId === room.state.hostId) {
+      throw new Error('无法切换房主自己的身份');
+    }
+
+    if (targetMode === 'spectator') {
+      const playerIdx = room.state.players.findIndex((p) => p.id === targetId);
+      if (playerIdx === -1) throw new Error('未找到该参战玩家');
+      const player = room.state.players[playerIdx];
+      if (player.isBot) throw new Error('AI 机器人无法转为观战席');
+
+      room.state.players.splice(playerIdx, 1);
+      room.state.spectators.push({
+        id: player.id,
+        socketId: player.socketId,
+        nickname: player.nickname,
+        connected: player.connected,
+      });
+
+      if (player.socketId && this.socketToUser.has(player.socketId)) {
+        this.socketToUser.set(player.socketId, {
+          roomCode,
+          userId: player.id,
+          mode: 'spectator',
+        });
+      }
+
+      this.addLog(room, 'host_audit', `🔄 房主将玩家 ${player.nickname} 切换为观战席`);
+      this.broadcastRoomState(roomCode);
+      return;
+    }
+
+    const specIdx = room.state.spectators.findIndex((s) => s.id === targetId);
+    if (specIdx === -1) throw new Error('未找到该观战者');
+    if (room.state.players.length >= MAX_PLAYERS) {
+      throw new Error('牌桌人数已满（7/7），请先移出玩家或清空机器人');
+    }
+
+    const [spec] = room.state.spectators.splice(specIdx, 1);
+    const nextSeat = this.findNextAvailableSeat(room.state.players);
+    room.state.players.push({
+      ...this.makeHumanPlayer(spec.id, spec.socketId, spec.nickname, nextSeat, false),
+      connected: spec.connected,
+    });
+    room.state.players.sort((a, b) => a.seat - b.seat);
+
+    if (spec.socketId && this.socketToUser.has(spec.socketId)) {
+      this.socketToUser.set(spec.socketId, {
+        roomCode,
+        userId: spec.id,
+        mode: 'player',
+      });
+    }
+
+    this.addLog(
+      room,
+      'host_audit',
+      `🔄 房主将观战者 ${spec.nickname} 切换为 ${nextSeat}号 参战玩家`
+    );
+    this.broadcastRoomState(roomCode);
+  }
+
   public hostStartGame(socketId: string) {
     const { room, userId, roomCode } = this.getUserContext(socketId);
     if (room.state.hostId !== userId) throw new Error('仅房主可开始游戏');
