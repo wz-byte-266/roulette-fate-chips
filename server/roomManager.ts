@@ -377,7 +377,9 @@ export class RoomManager {
     if (room.state.hostId !== userId) throw new Error('仅房主可开始游戏');
     const out = startGame(room.state);
     room.state = out.state;
-    room.logs.push(...out.logs);
+    room.logs = [...out.logs];
+    room.privateMessages.clear();
+    room.whisperCooldowns.clear();
     room.intelSecrets.clear();
     room.bills.clear();
     this.schedulePhaseLifecycle(roomCode);
@@ -538,6 +540,9 @@ export class RoomManager {
         lastGuardTargetId: null,
       })),
     };
+    room.logs = [];
+    room.privateMessages.clear();
+    room.whisperCooldowns.clear();
     room.intelSecrets.clear();
     room.bills.clear();
     this.addLog(room, 'system', `🔄 主持人已重置大厅，准备开启新一局游戏！`);

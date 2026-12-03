@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   Lock,
   MessageCircle,
@@ -34,6 +34,7 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [hostConvFilter, setHostConvFilter] = useState<string>('ALL');
+  const listRef = useRef<HTMLDivElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
 
   const otherPlayers: PlayerView[] = room.players.filter(
@@ -44,9 +45,17 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
   const isPrivateLocked =
     room.phase === 'bidding' && room.settings.lockPrivateChatInBidding;
 
+  // 打开或切换标签/私聊对象时，直接瞬时定位到最底部（无滚动动画）
+  useLayoutEffect(() => {
+    if (listRef.current) {
+      listRef.current.scrollTop = listRef.current.scrollHeight;
+    }
+  }, [activeTab, activePeerId]);
+
+  // 有新消息到达时平滑滚动到底部
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [room.logs.length, activeTab, activePeerId, room.privateThreads]);
+  }, [room.logs.length, room.privateThreads]);
 
   const handleSend = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -181,7 +190,7 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
       )}
 
       {/* Message Body */}
-      <div className="flex-1 overflow-y-auto p-3 space-y-2 text-xs">
+      <div ref={listRef} className="flex-1 overflow-y-auto p-3 space-y-2 text-xs">
         {activeTab === 'public' && (
           <>
             {publicLogs.map((l) => (
