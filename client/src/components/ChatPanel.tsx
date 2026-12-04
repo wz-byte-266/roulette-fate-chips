@@ -33,7 +33,7 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
 }) => {
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
-  const [hostConvFilter, setHostConvFilter] = useState<string>('ALL');
+  const [selectedConversation, setConversationFilter] = useState<string>('ALL');
   const listRef = useRef<HTMLDivElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
   const shouldAutoScrollRef = useRef(true);
@@ -57,21 +57,24 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
 
   const activeThread = activePeerId ? room.privateThreads[activePeerId] ?? [] : [];
 
-  const hostPrivateCount =
-    room.isHost && room.allPrivateThreads
-      ? hostConvFilter === 'ALL'
+  const conversationFilter = room.allPrivateThreads?.some((thread) => thread.convKey === selectedConversation)
+    ? selectedConversation
+    : 'ALL';
+  const observedPrivateCount =
+    room.allPrivateThreads
+      ? conversationFilter === 'ALL'
         ? room.allPrivateThreads.reduce((s, t) => s + t.messages.length, 0)
-        : room.allPrivateThreads.find((t) => t.convKey === hostConvFilter)?.messages.length ?? 0
+        : room.allPrivateThreads.find((t) => t.convKey === conversationFilter)?.messages.length ?? 0
       : 0;
 
-  const currentTabKey = `${activeTab}:${activePeerId ?? ''}:${hostConvFilter}`;
+  const currentTabKey = `${activeTab}:${activePeerId ?? ''}:${conversationFilter}`;
   const currentMsgCount =
     activeTab === 'public'
       ? publicLogs.length
       : activeTab === 'battle'
       ? battleLogs.length + room.myBills.length
-      : room.isHost && room.allPrivateThreads
-      ? hostPrivateCount
+      : room.allPrivateThreads
+      ? observedPrivateCount
       : activeThread.length;
 
   const handleListScroll = () => {
@@ -89,7 +92,7 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
     shouldAutoScrollRef.current = true;
     prevTabKeyRef.current = currentTabKey;
     prevMsgCountRef.current = currentMsgCount;
-  }, [activeTab, activePeerId, hostConvFilter]);
+  }, [activeTab, activePeerId, conversationFilter]);
 
   // 仅当当前标签实际有新消息到达，且玩家处于底部附近时才平滑滚动到底部
   useEffect(() => {
@@ -171,12 +174,12 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
       {/* Private Chat Peer Selector */}
       {activeTab === 'private' && (
         <div className="border-b border-line bg-surface p-2 flex gap-1.5 overflow-x-auto">
-          {room.isHost && room.allPrivateThreads ? (
+          {room.allPrivateThreads ? (
             <>
               <button
-                onClick={() => setHostConvFilter('ALL')}
+                onClick={() => setConversationFilter('ALL')}
                 className={`shrink-0 px-2.5 py-1 rounded-lg text-xs border transition ${
-                  hostConvFilter === 'ALL'
+                  conversationFilter === 'ALL'
                     ? 'bg-amber-500 text-zinc-950 border-amber-400 font-bold'
                     : 'bg-inset border-line text-slate-700 hover:border-slate-400'
                 }`}
@@ -186,9 +189,9 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
               {room.allPrivateThreads.map((t) => (
                 <button
                   key={t.convKey}
-                  onClick={() => setHostConvFilter(t.convKey)}
+                  onClick={() => setConversationFilter(t.convKey)}
                   className={`shrink-0 px-2.5 py-1 rounded-lg text-xs border transition ${
-                    hostConvFilter === t.convKey
+                    conversationFilter === t.convKey
                       ? 'bg-amber-500 text-zinc-950 border-amber-400 font-bold'
                       : 'bg-inset border-line text-slate-700 hover:border-slate-400'
                   }`}
@@ -255,19 +258,19 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
 
         {activeTab === 'private' && (
           <>
-            {room.isHost && room.allPrivateThreads ? (
+            {room.allPrivateThreads ? (
               (() => {
                 const list =
-                  hostConvFilter === 'ALL'
+                  conversationFilter === 'ALL'
                     ? room.allPrivateThreads
                         .flatMap((t) => t.messages)
                         .sort((a, b) => a.timestamp - b.timestamp)
-                    : room.allPrivateThreads.find((t) => t.convKey === hostConvFilter)
+                    : room.allPrivateThreads.find((t) => t.convKey === conversationFilter)
                         ?.messages ?? [];
                 if (list.length === 0) {
                   return (
                     <div className="text-slate-500 text-center py-8">
-                      暂无玩家私聊记录（主持人上帝视角可实时监控所有玩家密谈）
+                      暂无玩家私聊记录
                     </div>
                   );
                 }

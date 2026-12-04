@@ -1204,7 +1204,7 @@ export class RoomManager {
       };
     });
 
-    // 私聊消息过滤：普通玩家只下发与 viewerId 有关的会话；主持人额外下发全员所有私聊记录
+    // 私聊消息过滤：普通玩家只下发与 viewerId 有关的会话；上帝视角的主持人和观众可查看所有玩家间的私聊
     const privateThreads: Record<string, PrivateMessage[]> = {};
     for (const [convKey, msgs] of room.privateMessages.entries()) {
       const [idA, idB] = convKey.split('|');
@@ -1214,7 +1214,7 @@ export class RoomManager {
       }
     }
 
-    const allPrivateThreads = isHostGod
+    const allPrivateThreads = isHostGod || isSpectatorGod
       ? Array.from(room.privateMessages.entries()).map(([convKey, messages]) => {
           const [idA, idB] = convKey.split('|');
           const pA = state.players.find((p) => p.id === idA);

@@ -110,7 +110,7 @@ export const ActionConsole: React.FC<ActionConsoleProps> = ({
         {room.isHost && (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2 border-t border-line text-xs">
             <label className="flex items-center justify-between gap-2 bg-inset border border-line rounded-xl px-3 py-2 cursor-pointer">
-              <span className="text-slate-700">观战上帝视角</span>
+              <span className="text-slate-700">观战上帝视角（含玩家私聊）</span>
               <input
                 type="checkbox"
                 checked={room.settings.spectatorGodView}
