@@ -1,0 +1,20 @@
+{
+  "seats": {
+    "1": {
+      "enabled": false,
+      "baseUrl": "https://api.openai.com/v1",
+      "apiKey": "sk-your-key-for-seat-1",
+      "model": "gpt-4o-mini",
+      "persona": "冷静计算赔率，绝不轻易上头",
+      "temperature": 0.3
+    },
+    "2": {
+      "enabled": false,
+      "baseUrl": "https://api.deepseek.com/v1",
+      "apiKey": "sk-your-key-for-seat-2",
+      "model": "deepseek-chat",
+      "persona": "激进施压，喜欢用高价吓退对手",
+      "temperature": 0.6
+    }
+  }
+}

@@ -3,7 +3,7 @@ import http from 'node:http';
 import cors from 'cors';
 import { Server } from 'socket.io';
 import { RoomManager } from './roomManager.js';
-import { RoomSettings, SkillKey, ViewMode } from './types.js';
+import { BotLLMConfig, RoomSettings, SkillKey, ViewMode } from './types.js';
 import { BidSubmissionOptions, SpecialDecisionPayload } from './gameEngine.js';
 
 const PORT = Number(process.env.PORT ?? 3001);
@@ -96,6 +96,46 @@ io.on('connection', (socket) => {
       roomManager.removeBots(socket.id);
       ack?.({ ok: true });
     })
+  );
+
+  socket.on(
+    'host:updateBotConfig',
+    safeHandler(
+      (
+        payload: { botId: string; patch: Partial<BotLLMConfig> },
+        ack?: (res: unknown) => void
+      ) => {
+        roomManager.updateBotConfig(socket.id, payload.botId, payload.patch);
+        ack?.({ ok: true });
+      }
+    )
+  );
+
+  socket.on(
+    'host:updateGlobalBotPrompt',
+    safeHandler(
+      (payload: { prompt: string }, ack?: (res: unknown) => void) => {
+        roomManager.updateGlobalBotPrompt(socket.id, payload.prompt ?? '');
+        ack?.({ ok: true });
+      }
+    )
+  );
+
+  socket.on(
+    'host:testBotConfig',
+    safeHandler(
+      async (
+        payload: { botId: string; patch?: Partial<BotLLMConfig> },
+        ack?: (res: unknown) => void
+      ) => {
+        const result = await roomManager.testBotConfig(
+          socket.id,
+          payload.botId,
+          payload.patch
+        );
+        ack?.(result);
+      }
+    )
   );
 
   socket.on(

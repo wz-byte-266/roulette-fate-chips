@@ -51,6 +51,18 @@ export interface CardDef {
   description?: string;
 }
 
+export interface BotLLMStatusView {
+  enabled: boolean;
+  configured: boolean;
+  baseUrl: string;
+  model: string;
+  apiKeyHint: string;
+  persona: string;
+  temperature: number;
+  lastError: string | null;
+  lastLatencyMs: number | null;
+}
+
 export interface PlayerView {
   id: string;
   nickname: string;
@@ -65,10 +77,12 @@ export interface PlayerView {
   roleMeta: RoleMeta | null;
   chips: number | null;
   skills: SkillUses | null;
+  extraSkillUses: number | null;
   marks: number | null;
   submittedBid: number | null;
   lastStealTargetId: string | null;
   lastGuardTargetId: string | null;
+  llmStatus?: BotLLMStatusView | null;
 }
 
 export interface LogEntry {
@@ -124,7 +138,7 @@ export type AdversaryMarkMode = 'none' | 'boost_100' | 'boost_50' | 'refund_bid'
 
 export interface PendingDecision {
   playerId: string;
-  type: 'EXTRA_SKILL' | 'PLUNDER_50' | 'ARBITRATOR_TRANSFER' | 'ADVERSARY_MARKS';
+  type: 'PLUNDER_50' | 'ARBITRATOR_TRANSFER' | 'ADVERSARY_MARKS';
   card: CardDef;
   plunderOriginalTargetId?: string;
   remainingSettlementData?: {
@@ -179,6 +193,7 @@ export interface ClientRoomState {
     arbitratorCut: boolean;
     speculatorSiphon: boolean;
   } | null;
+  botGlobalPrompt?: string | null;
   winnerIds: string[];
   lastRoundSummary: string | null;
 }

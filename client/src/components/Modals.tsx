@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Crown, Flame, Shield, Sparkles, Swords, Trophy, X } from 'lucide-react';
-import { ClientRoomState, SKILL_NAMES, SkillKey } from '../types';
+import { ClientRoomState } from '../types';
 import { emitAck } from '../socket';
 
 export const SpecialChoiceModal: React.FC<{
@@ -26,46 +26,19 @@ export const SpecialChoiceModal: React.FC<{
     }
   };
 
-  const limitedSkills =
-    self.roleMeta?.skills
-      .map((s) => s.key)
-      .filter((k): k is SkillKey => Boolean(k)) ?? [];
   const aliveOthers = room.players.filter((p) => p.alive && p.id !== self.id);
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="w-full max-w-md bg-[#121118] border border-amber-400/60 rounded-2xl p-5 space-y-4 shadow-2xl gold-glow">
-        <div className="flex items-center gap-2 text-amber-300 font-extrabold text-base">
+    <div className="fixed inset-0 z-50 bg-slate-950/45 backdrop-blur-sm flex items-center justify-center p-4">
+      <div className="w-full max-w-md bg-surface border border-amber-400/60 rounded-2xl p-5 space-y-4 shadow-2xl gold-glow">
+        <div className="flex items-center gap-2 text-amber-900 font-extrabold text-base">
           <Sparkles className="w-5 h-5" />
           <span>轮盘特殊决策</span>
         </div>
 
-        {pending.type === 'EXTRA_SKILL' && (
-          <div className="space-y-3">
-            <p className="text-xs text-zinc-300">
-              恭喜拍得【添加一次技能使用机会】！请选择一个你的限次技能，使其剩余次数 +1：
-            </p>
-            <div className="grid grid-cols-1 gap-2">
-              {limitedSkills.map((sk) => (
-                <button
-                  key={sk}
-                  disabled={busy}
-                  onClick={() => submit({ skillKey: sk })}
-                  className="flex items-center justify-between px-4 py-2.5 rounded-xl bg-zinc-900 hover:bg-amber-500/20 border border-amber-500/40 text-sm font-semibold text-amber-200 transition"
-                >
-                  <span>【{SKILL_NAMES[sk]}】</span>
-                  <span className="text-xs font-mono text-zinc-400">
-                    当前 {self.skills?.[sk] ?? 0} → {(self.skills?.[sk] ?? 0) + 1} 次
-                  </span>
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-
         {pending.type === 'PLUNDER_50' && (
           <div className="space-y-3">
-            <p className="text-xs text-zinc-300">
+            <p className="text-xs text-slate-700">
               恭喜拍得【掠夺一人50%的筹码】！请选择一名存活玩家，立即掠夺其当前筹码的 50%（向下取整）：
             </p>
             <div className="grid grid-cols-2 gap-2">
@@ -74,9 +47,9 @@ export const SpecialChoiceModal: React.FC<{
                   key={p.id}
                   disabled={busy}
                   onClick={() => submit({ targetId: p.id })}
-                  className="px-3 py-2.5 rounded-xl bg-zinc-900 hover:bg-red-500/20 border border-red-500/40 text-xs font-semibold text-zinc-100 transition flex items-center justify-center gap-1.5"
+                  className="px-3 py-2.5 rounded-xl bg-inset hover:bg-red-500/20 border border-red-500/40 text-xs font-semibold text-slate-950 transition flex items-center justify-center gap-1.5"
                 >
-                  <Swords className="w-3.5 h-3.5 text-red-400" />
+                  <Swords className="w-3.5 h-3.5 text-red-700" />
                   {p.seat}号 {p.nickname}
                 </button>
               ))}
@@ -86,11 +59,11 @@ export const SpecialChoiceModal: React.FC<{
 
         {pending.type === 'ARBITRATOR_TRANSFER' && (
           <div className="space-y-3">
-            <p className="text-xs text-zinc-300">
+            <p className="text-xs text-slate-700">
               {pending.card.type === 'PLUNDER_50'
                 ? `你成为了【${pending.card.label}】的掠夺目标！`
                 : `你拍到了负面馈赠【${pending.card.label}】！`}
-              是否消耗 1 次【转移】（剩余 {self.skills?.arbitrator_transfer ?? 0} 次）将其转移给其他玩家？
+              是否消耗 1 次【转移】（剩余 {self.role === 'arbitrator' && self.skills?.arbitrator_transfer ? self.skills.arbitrator_transfer : self.extraSkillUses ?? 0} 次）将其转移给其他玩家？
             </p>
             <div className="grid grid-cols-2 gap-2">
               {aliveOthers
@@ -106,9 +79,9 @@ export const SpecialChoiceModal: React.FC<{
                     key={p.id}
                     disabled={busy}
                     onClick={() => submit({ transferTargetId: p.id })}
-                    className="px-3 py-2 rounded-xl bg-zinc-900 hover:bg-emerald-500/20 border border-emerald-500/40 text-xs font-semibold text-zinc-100 transition flex items-center justify-center gap-1.5"
+                    className="px-3 py-2 rounded-xl bg-inset hover:bg-emerald-500/20 border border-emerald-500/40 text-xs font-semibold text-slate-950 transition flex items-center justify-center gap-1.5"
                   >
-                    <Shield className="w-3.5 h-3.5 text-emerald-400" />
+                    <Shield className="w-3.5 h-3.5 text-emerald-700" />
                     转移给 {p.seat}号 {p.nickname}
                   </button>
                 ))}
@@ -116,7 +89,7 @@ export const SpecialChoiceModal: React.FC<{
             <button
               disabled={busy}
               onClick={() => submit({ transferTargetId: null })}
-              className="w-full py-2.5 rounded-xl bg-zinc-800 text-zinc-300 font-semibold text-xs hover:bg-zinc-700"
+              className="w-full py-2.5 rounded-xl bg-slate-100 text-slate-700 font-semibold text-xs hover:bg-slate-200"
             >
               保留次数，自己承受
             </button>
@@ -135,9 +108,9 @@ export const SpecialChoiceModal: React.FC<{
 
           return (
             <div className="space-y-3">
-              <p className="text-xs text-zinc-300">
+              <p className="text-xs text-slate-700">
                 本轮馈赠为【{pending.card.label}】，你当前拥有{' '}
-                <span className="text-orange-300 font-bold">{myMarks} 枚【印记】</span>
+                <span className="text-orange-900 font-bold">{myMarks} 枚【印记】</span>
                 （不可叠加），请选择是否消耗印记：
               </p>
               <div className="space-y-2">
@@ -157,7 +130,7 @@ export const SpecialChoiceModal: React.FC<{
                     <button
                       disabled={busy || myMarks < 1}
                       onClick={() => submit({ adversaryMarkMode: 'boost_50' })}
-                      className="w-full py-2.5 px-3 rounded-xl bg-orange-500/20 border border-orange-400/50 text-orange-200 font-bold text-xs disabled:opacity-40 flex items-center justify-between"
+                      className="w-full py-2.5 px-3 rounded-xl bg-orange-500/20 border border-orange-400/50 text-orange-900 font-bold text-xs disabled:opacity-40 flex items-center justify-between"
                     >
                       <span>消耗 1 枚：本次馈赠收益 +50%</span>
                       <span className="font-mono">1 枚</span>
@@ -169,7 +142,7 @@ export const SpecialChoiceModal: React.FC<{
                   <button
                     disabled={busy || myMarks < 2}
                     onClick={() => submit({ adversaryMarkMode: 'share_20' })}
-                    className="w-full py-2.5 px-3 rounded-xl bg-amber-500/20 border border-amber-400/50 text-amber-200 font-bold text-xs disabled:opacity-40 flex items-center justify-between"
+                    className="w-full py-2.5 px-3 rounded-xl bg-amber-500/20 border border-amber-400/50 text-amber-900 font-bold text-xs disabled:opacity-40 flex items-center justify-between"
                   >
                     <span>消耗 2 枚：获得不属于自己馈赠的 20% 收益（对方不扣除）</span>
                     <span className="font-mono">2 枚</span>
@@ -180,7 +153,7 @@ export const SpecialChoiceModal: React.FC<{
                   <button
                     disabled={busy || myMarks < 1}
                     onClick={() => submit({ adversaryMarkMode: 'refund_bid' })}
-                    className="w-full py-2.5 px-3 rounded-xl bg-sky-500/20 border border-sky-400/50 text-sky-200 font-bold text-xs disabled:opacity-40 flex items-center justify-between"
+                    className="w-full py-2.5 px-3 rounded-xl bg-sky-500/20 border border-sky-400/50 text-sky-900 font-bold text-xs disabled:opacity-40 flex items-center justify-between"
                   >
                     <span>消耗 1 枚：挽回本轮出价损失的 {myBid} 筹码</span>
                     <span className="font-mono">1 枚</span>
@@ -190,7 +163,7 @@ export const SpecialChoiceModal: React.FC<{
                 <button
                   disabled={busy}
                   onClick={() => submit({ adversaryMarkMode: 'none' })}
-                  className="w-full py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-300 font-semibold text-xs"
+                  className="w-full py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs"
                 >
                   暂不消耗印记，直接结算
                 </button>
@@ -218,16 +191,16 @@ export const GameOverModal: React.FC<{
   });
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="w-full max-w-lg bg-[#111116] border border-amber-400/60 rounded-2xl p-5 sm:p-6 space-y-4 shadow-2xl gold-glow max-h-[90vh] overflow-y-auto">
+    <div className="fixed inset-0 z-50 bg-slate-950/45 backdrop-blur-sm flex items-center justify-center p-4">
+      <div className="w-full max-w-lg bg-surface border border-amber-400/60 rounded-2xl p-5 sm:p-6 space-y-4 shadow-2xl gold-glow max-h-[90vh] overflow-y-auto">
         <div className="text-center space-y-1">
-          <div className="inline-flex items-center justify-center w-12 h-12 rounded-2xl bg-amber-500/20 border border-amber-400/50 text-amber-300 mb-1">
+          <div className="inline-flex items-center justify-center w-12 h-12 rounded-2xl bg-amber-500/20 border border-amber-400/50 text-amber-900 mb-1">
             <Trophy className="w-6 h-6" />
           </div>
-          <h2 className="text-xl font-extrabold text-amber-300">
+          <h2 className="text-xl font-extrabold text-amber-900">
             终局结算 · 命运揭晓
           </h2>
-          <p className="text-xs text-zinc-400">
+          <p className="text-xs text-slate-600">
             共进行 {room.round} 轮博弈，全员隐藏身份与最终筹码已公开
           </p>
         </div>
@@ -240,28 +213,28 @@ export const GameOverModal: React.FC<{
                 key={p.id}
                 className={`flex items-center justify-between px-3.5 py-2.5 rounded-xl border text-xs ${
                   isWin
-                    ? 'bg-amber-500/15 border-amber-400 text-amber-100'
-                    : 'bg-zinc-900/80 border-zinc-800 text-zinc-300'
+                    ? 'bg-amber-500/15 border-amber-400 text-amber-900'
+                    : 'bg-inset border-line text-slate-700'
                 }`}
               >
                 <div className="flex items-center gap-2.5">
-                  <span className="font-mono font-bold text-zinc-400 w-4">
+                  <span className="font-mono font-bold text-slate-600 w-4">
                     #{idx + 1}
                   </span>
                   <div>
                     <div className="font-bold flex items-center gap-1">
-                      {isWin && <Crown className="w-3.5 h-3.5 text-amber-400" />}
+                      {isWin && <Crown className="w-3.5 h-3.5 text-amber-700" />}
                       <span>
                         {p.seat}号 {p.nickname}
                       </span>
                     </div>
-                    <div className="text-[11px] text-amber-300/80">
+                    <div className="text-[11px] text-amber-900">
                       身份：{p.roleMeta?.name ?? '-'}
                       {!p.alive && ` · 第 ${p.eliminatedRound} 轮破产`}
                     </div>
                   </div>
                 </div>
-                <div className="text-right font-mono font-extrabold text-sm text-yellow-300">
+                <div className="text-right font-mono font-extrabold text-sm text-amber-900">
                   {p.chips ?? 0} 枚
                 </div>
               </div>
@@ -272,7 +245,7 @@ export const GameOverModal: React.FC<{
         <div className="flex flex-wrap gap-2 pt-2">
           <button
             onClick={onClose}
-            className="flex-1 py-2.5 px-3 rounded-xl bg-amber-500/20 border border-amber-400/50 hover:bg-amber-500/30 text-amber-200 font-bold text-xs"
+            className="flex-1 py-2.5 px-3 rounded-xl bg-amber-500/20 border border-amber-400/50 hover:bg-amber-500/30 text-amber-900 font-bold text-xs"
           >
             进入复盘桌面（公屏聊天）
           </button>
@@ -287,7 +260,7 @@ export const GameOverModal: React.FC<{
           {room.isHost && onResetToLobby && (
             <button
               onClick={onResetToLobby}
-              className="py-2.5 px-3 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 font-semibold text-xs"
+              className="py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-semibold text-xs"
             >
               重置回大厅
             </button>
@@ -314,19 +287,19 @@ export const RulesModal: React.FC<{ open: boolean; onClose: () => void }> = ({
   ];
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="w-full max-w-lg bg-[#111116] border border-amber-500/30 rounded-2xl p-5 space-y-3 max-h-[85vh] overflow-y-auto">
-        <div className="flex items-center justify-between border-b border-zinc-800 pb-2">
-          <h3 className="text-sm font-bold text-amber-300">7 大角色图鉴与规则</h3>
-          <button onClick={onClose} className="p-1 text-zinc-400 hover:text-zinc-100">
+    <div className="fixed inset-0 z-50 bg-slate-950/45 backdrop-blur-sm flex items-center justify-center p-4">
+      <div className="w-full max-w-lg bg-surface border border-amber-500/30 rounded-2xl p-5 space-y-3 max-h-[85vh] overflow-y-auto">
+        <div className="flex items-center justify-between border-b border-line pb-2">
+          <h3 className="text-sm font-bold text-amber-900">7 大角色图鉴与规则</h3>
+          <button onClick={onClose} className="p-1 text-slate-600 hover:text-slate-950">
             <X className="w-4 h-4" />
           </button>
         </div>
         <div className="space-y-2 text-xs">
           {roles.map((r) => (
-            <div key={r.name} className="bg-zinc-900/70 border border-zinc-800 rounded-xl p-2.5">
-              <div className="font-bold text-amber-300 mb-0.5">{r.name}</div>
-              <div className="text-zinc-300 leading-relaxed">{r.desc}</div>
+            <div key={r.name} className="bg-inset border border-line rounded-xl p-2.5">
+              <div className="font-bold text-amber-900 mb-0.5">{r.name}</div>
+              <div className="text-slate-700 leading-relaxed">{r.desc}</div>
             </div>
           ))}
         </div>

@@ -9,6 +9,7 @@ import {
   setStealTarget,
   startGame,
   submitBid,
+  usePeekSkill,
   useProbeSkill,
 } from './gameEngine.js';
 import { ALL_ROLES, createDeck, createInitialSkills } from './constants.js';
@@ -97,7 +98,7 @@ describe('gameEngine (new rules)', () => {
     assert.ok(!res.state.lastRoundSummary?.includes('Player2'));
   });
 
-  it('tie on EXTRA_SKILL prompts each tied winner sequentially', () => {
+  it('tie on EXTRA_SKILL banks an opportunity for every winner to use another role’s skill', () => {
     let s = makeReady7PlayerState();
     s.currentCard = {
       id: 'c_extra',
@@ -109,19 +110,30 @@ describe('gameEngine (new rules)', () => {
     };
     s = submitBid(s, 'p2', 5).state; // high_roller (has limited skill)
     s = submitBid(s, 'p3', 5).state; // clairvoyant (has limited skills)
-    const pre = beginSettlement(s);
-    assert.equal(pre.state.phase, 'special_choice');
-    assert.equal(pre.state.pendingDecision?.playerId, 'p2');
+    const settled = beginSettlement(s).state;
+    assert.equal(settled.phase, 'settlement');
+    assert.equal(settled.pendingDecision, null);
+    assert.equal(settled.players.find((p) => p.id === 'p2')?.extraSkillUses, 1);
+    assert.equal(settled.players.find((p) => p.id === 'p3')?.extraSkillUses, 1);
 
-    const mid = resolveSpecialDecision(pre.state, 'p2', { skillKey: 'high_roller_all_in' });
-    assert.equal(mid.state.phase, 'special_choice');
-    assert.equal(mid.state.pendingDecision?.playerId, 'p3');
+    const bidding = enterBiddingPhase(settled).state;
+    bidding.currentCard = createDeck().find((card) => card.category === 'positive_add')!;
+    const used = usePeekSkill(bidding, 'p2').state;
+    assert.equal(used.players.find((p) => p.id === 'p2')?.extraSkillUses, 0);
+    assert.equal(used.players.find((p) => p.id === 'p3')?.extraSkillUses, 1);
+    assert.throws(() => useProbeSkill(used, 'p2', 'p3'), /剩余次数不足/);
+    assert.doesNotThrow(() => usePeekSkill(used, 'p3'));
 
-    const fin = resolveSpecialDecision(mid.state, 'p3', { skillKey: 'clairvoyant_peek' });
-    const p2 = fin.state.players.find((p) => p.id === 'p2')!;
-    const p3 = fin.state.players.find((p) => p.id === 'p3')!;
-    assert.equal(p2.skills.high_roller_all_in, 2);
-    assert.equal(p3.skills.clairvoyant_peek, 4);
+    assert.throws(() => submitBid(used, 'p3', 5, {
+      highRollerAllIn: true,
+      arbitratorCut: true,
+    }), /额外技能机会不足/);
+
+    const submitted = submitBid(used, 'p3', 0, { highRollerAllIn: true }).state;
+    assert.equal(submitted.roundActions.bids.p3, submitted.players.find((p) => p.id === 'p3')?.chips);
+    assert.equal(submitted.players.find((p) => p.id === 'p3')?.extraSkillUses, 1);
+    const next = beginSettlement(submitted).state;
+    assert.equal(next.players.find((p) => p.id === 'p3')?.extraSkillUses, 0);
   });
 
   it('high_roller passive 狂赌 boosts +20 by +60% (+32) when bid >= 10', () => {
@@ -306,6 +318,29 @@ describe('gameEngine (new rules)', () => {
     assert.equal(p6.alive, true);
     assert.equal(p6.marks, 4);
     assert.equal(p5.chips, 22);
+  });
+
+  it('refunds the adversary winning bid on a negative card', () => {
+    let state = makeReady7PlayerState();
+    state.currentCard = createDeck().find((card) => card.type === 'DIV_2')!;
+    state = submitBid(state, 'p6', 6).state;
+    const pending = beginSettlement(state).state;
+    assert.equal(pending.pendingDecision?.type, 'ADVERSARY_MARKS');
+    const result = resolveSpecialDecision(pending, 'p6', { adversaryMarkMode: 'refund_bid' });
+    const adversary = result.state.players.find((player) => player.id === 'p6')!;
+    assert.equal(adversary.chips, 13);
+    assert.equal(adversary.marks, 4);
+  });
+
+  it('keeps cut and siphon charges when there is no positive gain to affect', () => {
+    let state = makeReady7PlayerState();
+    state.currentCard = createDeck().find((card) => card.type === 'DIV_2')!;
+    state = submitBid(state, 'p2', 2).state;
+    state = submitBid(state, 'p4', 0, { arbitratorCut: true }).state;
+    state = submitBid(state, 'p5', 0, { speculatorSiphon: true }).state;
+    const result = beginSettlement(state);
+    assert.equal(result.state.players.find((player) => player.id === 'p4')?.skills.arbitrator_cut, 1);
+    assert.equal(result.state.players.find((player) => player.id === 'p5')?.skills.speculator_siphon, 1);
   });
 
   it('createDeck matches the 16-card pool (1 remaining after 15 rounds)', () => {

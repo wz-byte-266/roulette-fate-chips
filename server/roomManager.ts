@@ -1,9 +1,12 @@
 import { Server } from 'socket.io';
 import {
-  decideBotBid,
-  decideBotIntelActions,
+  decideBotBidWithLLM,
+  decideBotIntelActionsWithLLM,
   decideBotSpecialChoice,
+  decideBotSpecialChoiceWithLLM,
 } from './botAI.js';
+import { BotConfigStore, normalizeBaseUrl } from './botConfigStore.js';
+import { testBotLLMConnection } from './llmClient.js';
 import {
   ALL_ROLES,
   createInitialSkills,
@@ -25,10 +28,12 @@ import {
   SpecialDecisionPayload,
   startGame,
   submitBid,
+  hasBidSkill,
   usePeekSkill,
   useProbeSkill,
 } from './gameEngine.js';
 import {
+  BotLLMConfig,
   CardDef,
   GameState,
   IntelSecret,
@@ -57,6 +62,7 @@ export const HOST_PASSWORD = process.env.HOST_PASSWORD || '888888';
 
 export class RoomManager {
   private rooms = new Map<string, RoomRuntime>();
+  private botConfigStore = new BotConfigStore();
   private socketToUser = new Map<
     string,
     { roomCode: string; userId: string; mode: ViewMode }
@@ -372,6 +378,70 @@ export class RoomManager {
     this.broadcastRoomState(roomCode);
   }
 
+  public updateBotConfig(
+    socketId: string,
+    botId: string,
+    patch: Partial<BotLLMConfig>
+  ) {
+    const { room, userId, roomCode } = this.getUserContext(socketId);
+    if (room.state.hostId !== userId) throw new Error('仅房主可配置 AI 机器人');
+    const bot = room.state.players.find((p) => p.id === botId && p.isBot);
+    if (!bot) throw new Error('未找到对应的 AI 机器人');
+    this.botConfigStore.updateConfig(bot.id, bot.seat, patch);
+    this.broadcastRoomState(roomCode);
+  }
+
+  public updateGlobalBotPrompt(socketId: string, prompt: string) {
+    const { room, userId, roomCode } = this.getUserContext(socketId);
+    if (room.state.hostId !== userId) throw new Error('仅房主可配置 AI 身份说明');
+    this.botConfigStore.setGlobalIdentityPrompt(prompt);
+    this.broadcastRoomState(roomCode);
+  }
+
+  public async testBotConfig(
+    socketId: string,
+    botId: string,
+    overridePatch?: Partial<BotLLMConfig>
+  ) {
+    const { room, userId, roomCode } = this.getUserContext(socketId);
+    if (room.state.hostId !== userId) throw new Error('仅房主可测试 AI 机器人');
+    const bot = room.state.players.find((p) => p.id === botId && p.isBot);
+    if (!bot) throw new Error('未找到对应的 AI 机器人');
+
+    const base = this.botConfigStore.getConfig(bot.id, bot.seat);
+    const candidate: BotLLMConfig = {
+      enabled: overridePatch?.enabled ?? base.enabled,
+      baseUrl: overridePatch?.baseUrl
+        ? normalizeBaseUrl(overridePatch.baseUrl)
+        : base.baseUrl,
+      apiKey:
+        overridePatch?.apiKey !== undefined
+          ? overridePatch.apiKey.trim()
+          : base.apiKey,
+      model: overridePatch?.model?.trim() || base.model,
+      persona:
+        overridePatch?.persona !== undefined
+          ? overridePatch.persona.trim()
+          : base.persona,
+      temperature:
+        typeof overridePatch?.temperature === 'number'
+          ? overridePatch.temperature
+          : base.temperature,
+    };
+
+    try {
+      const res = await testBotLLMConnection(candidate);
+      this.botConfigStore.recordTelemetry(bot.id, null, res.latencyMs);
+      this.broadcastRoomState(roomCode);
+      return res;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '连接失败';
+      this.botConfigStore.recordTelemetry(bot.id, msg, null);
+      this.broadcastRoomState(roomCode);
+      throw err;
+    }
+  }
+
   public hostRemoveUser(socketId: string, targetId: string) {
     const { room, userId, roomCode } = this.getUserContext(socketId);
     if (room.state.hostId !== userId) throw new Error('仅房主可管理用户');
@@ -649,6 +719,7 @@ export class RoomManager {
         alive: true,
         eliminatedRound: null,
         skills: createInitialSkills(),
+        extraSkillUses: 0,
         marks: 0,
         lastStealTargetId: null,
         lastGuardTargetId: null,
@@ -787,10 +858,10 @@ export class RoomManager {
     if (list.length > 100) list.shift();
     room.privateMessages.set(convKey, list);
 
-    // 15 秒内同一对玩家只触发一次公屏密谈播报
+    // 60 秒内同一对玩家只触发一次公屏密谈播报
     const now = Date.now();
     const lastNotice = room.whisperCooldowns.get(convKey) ?? 0;
-    if (now - lastNotice >= 15000) {
+    if (now - lastNotice >= 60_000) {
       room.whisperCooldowns.set(convKey, now);
       this.addLog(
         room,
@@ -820,13 +891,51 @@ export class RoomManager {
         (p) => p.id === room.state.pendingDecision!.playerId
       );
       if (targetPlayer?.isBot) {
-        const t = setTimeout(() => {
+        const expectedRound = room.state.round;
+        const expectedType = room.state.pendingDecision.type;
+        const t = setTimeout(async () => {
           const r = this.rooms.get(roomCode);
-          if (!r || r.state.phase !== 'special_choice' || !r.state.pendingDecision) return;
-          const payload = decideBotSpecialChoice(r.state, targetPlayer, r.state.pendingDecision);
-          const out = resolveSpecialDecision(r.state, targetPlayer.id, payload);
+          if (
+            !r ||
+            r.state.phase !== 'special_choice' ||
+            !r.state.pendingDecision ||
+            r.state.round !== expectedRound ||
+            r.state.pendingDecision.playerId !== targetPlayer.id ||
+            r.state.pendingDecision.type !== expectedType
+          ) {
+            return;
+          }
+          const cfg = this.botConfigStore.getConfig(targetPlayer.id, targetPlayer.seat);
+          const { decision, telemetry } = await decideBotSpecialChoiceWithLLM(
+            r.state,
+            targetPlayer,
+            r.state.pendingDecision,
+            cfg,
+            r.logs,
+            this.botConfigStore.getGlobalIdentityPrompt()
+          );
+          if (telemetry.usedLLM || telemetry.error) {
+            this.botConfigStore.recordTelemetry(
+              targetPlayer.id,
+              telemetry.error,
+              telemetry.latencyMs
+            );
+          }
+
+          const r2 = this.rooms.get(roomCode);
+          if (
+            !r2 ||
+            r2.state.phase !== 'special_choice' ||
+            !r2.state.pendingDecision ||
+            r2.state.round !== expectedRound ||
+            r2.state.pendingDecision.playerId !== targetPlayer.id ||
+            r2.state.pendingDecision.type !== expectedType
+          ) {
+            return;
+          }
+          const out = resolveSpecialDecision(r2.state, targetPlayer.id, decision);
           this.applyEngineOutput(roomCode, out);
-        }, 1200);
+        }, 900);
         room.botTimers.push(t);
       }
     }
@@ -893,37 +1002,133 @@ export class RoomManager {
   private runBotRoundActions(roomCode: string) {
     const room = this.rooms.get(roomCode);
     if (!room) return;
+    const expectedRound = room.state.round;
     const bots = room.state.players.filter((p) => p.isBot && p.alive);
     bots.forEach((bot, idx) => {
-      const t = setTimeout(() => {
+      const t = setTimeout(async () => {
         const r = this.rooms.get(roomCode);
-        if (!r || r.state.phase !== 'bidding') return;
+        if (!r || r.state.phase !== 'bidding' || r.state.round !== expectedRound) return;
         const freshBot = r.state.players.find((p) => p.id === bot.id);
         if (!freshBot || !freshBot.alive) return;
-        const dec = decideBotIntelActions(r.state, freshBot);
+
+        const cfg = this.botConfigStore.getConfig(freshBot.id, freshBot.seat);
+        const globalPrompt = this.botConfigStore.getGlobalIdentityPrompt();
+        const intelRes = await decideBotIntelActionsWithLLM(
+          r.state,
+          freshBot,
+          cfg,
+          r.logs,
+          globalPrompt
+        );
+
+        const rAfterIntel = this.rooms.get(roomCode);
+        if (
+          !rAfterIntel ||
+          rAfterIntel.state.phase !== 'bidding' ||
+          rAfterIntel.state.round !== expectedRound
+        ) {
+          return;
+        }
+
+        const dec = intelRes.decision;
         try {
           if (dec.shouldPeek) {
-            r.state = usePeekSkill(r.state, freshBot.id).state;
+            const peekOut = usePeekSkill(rAfterIntel.state, freshBot.id);
+            rAfterIntel.state = peekOut.state;
+            const prev = rAfterIntel.intelSecrets.get(freshBot.id) ?? {
+              round: rAfterIntel.state.round,
+              probedPlayers: [],
+            };
+            prev.peekedCard = peekOut.card;
+            rAfterIntel.intelSecrets.set(freshBot.id, prev);
           }
           if (dec.probeTargetId) {
-            r.state = useProbeSkill(r.state, freshBot.id, dec.probeTargetId).state;
+            const probeOut = useProbeSkill(
+              rAfterIntel.state,
+              freshBot.id,
+              dec.probeTargetId
+            );
+            rAfterIntel.state = probeOut.state;
+            const prev = rAfterIntel.intelSecrets.get(freshBot.id) ?? {
+              round: rAfterIntel.state.round,
+              probedPlayers: [],
+            };
+            prev.probedPlayers.push({
+              playerId: probeOut.target.id,
+              nickname: probeOut.target.nickname,
+              seat: probeOut.target.seat,
+              chips: probeOut.target.chips,
+            });
+            rAfterIntel.intelSecrets.set(freshBot.id, prev);
           }
           if (dec.stealTargetId) {
-            r.state = setStealTarget(r.state, freshBot.id, dec.stealTargetId);
+            rAfterIntel.state = setStealTarget(
+              rAfterIntel.state,
+              freshBot.id,
+              dec.stealTargetId
+            );
           }
           if (dec.guardTargetId) {
-            r.state = setGuardTarget(r.state, freshBot.id, dec.guardTargetId);
+            rAfterIntel.state = setGuardTarget(
+              rAfterIntel.state,
+              freshBot.id,
+              dec.guardTargetId
+            );
           }
         } catch {
           // ignore invalid bot edge cases
         }
-        const latestBot = r.state.players.find((p) => p.id === bot.id);
+
+        const latestBot = rAfterIntel.state.players.find((p) => p.id === bot.id);
         if (!latestBot || !latestBot.alive) return;
-        const { amount, options } = decideBotBid(r.state, latestBot);
-        const res = submitBid(r.state, latestBot.id, amount, options);
-        r.state = res.state;
+
+        const secret = rAfterIntel.intelSecrets.get(latestBot.id) ?? null;
+        const bidRes = await decideBotBidWithLLM(
+          rAfterIntel.state,
+          latestBot,
+          cfg,
+          secret,
+          rAfterIntel.logs,
+          globalPrompt
+        );
+
+        const rAfterBid = this.rooms.get(roomCode);
+        if (
+          !rAfterBid ||
+          rAfterBid.state.phase !== 'bidding' ||
+          rAfterBid.state.round !== expectedRound
+        ) {
+          return;
+        }
+
+        const tel =
+          bidRes.telemetry.usedLLM || bidRes.telemetry.error
+            ? bidRes.telemetry
+            : intelRes.telemetry;
+        if (tel.usedLLM || tel.error) {
+          this.botConfigStore.recordTelemetry(
+            latestBot.id,
+            tel.error,
+            tel.latencyMs
+          );
+        }
+
+        const res = submitBid(
+          rAfterBid.state,
+          latestBot.id,
+          bidRes.decision.amount,
+          bidRes.decision.options
+        );
+        rAfterBid.state = res.state;
+        if (bidRes.decision.say) {
+          this.addLog(
+            rAfterBid,
+            'public',
+            `${latestBot.seat}号(${latestBot.nickname})：${bidRes.decision.say}`
+          );
+        }
         this.broadcastRoomState(roomCode);
-      }, 900 + idx * 250);
+      }, 600 + idx * 200);
       room.botTimers.push(t);
     });
   }
@@ -959,8 +1164,7 @@ export class RoomManager {
       canSeeGod ||
       state.phase === 'settlement' ||
       state.phase === 'special_choice' ||
-      (state.roundActions.peekedThisRound &&
-        state.players.find((p) => p.id === viewerId)?.role === 'clairvoyant');
+      Boolean(room.intelSecrets.get(viewerId)?.peekedCard);
 
     if (state.currentCard && !canSeeCurrentCard) {
       unrevealedCards.push(state.currentCard);
@@ -988,10 +1192,15 @@ export class RoomManager {
         roleMeta: showPrivate && p.role ? ROLE_METAS[p.role] : null,
         chips: showPrivate ? p.chips : null,
         skills: showPrivate ? p.skills : null,
+        extraSkillUses: showPrivate ? (p.extraSkillUses ?? 0) : null,
         marks: showPrivate ? p.marks : null,
         submittedBid: showPrivate ? (state.roundActions.bids[p.id] ?? null) : null,
         lastStealTargetId: showPrivate ? p.lastStealTargetId : null,
         lastGuardTargetId: showPrivate ? p.lastGuardTargetId : null,
+        llmStatus:
+          p.isBot && isHost
+            ? this.botConfigStore.getStatusView(p.id, p.seat)
+            : null,
       };
     });
 
@@ -1039,21 +1248,23 @@ export class RoomManager {
             selfPlayer.role === 'speculator' ? state.roundActions.stealTargetId : null,
           guardTargetId:
             selfPlayer.role === 'enforcer' ? state.roundActions.guardTargetId : null,
-          highRollerAllIn:
-            selfPlayer.role === 'high_roller' ? state.roundActions.highRollerAllIn : false,
-          arbitratorCut:
-            selfPlayer.role === 'arbitrator' ? state.roundActions.arbitratorCut : false,
-          speculatorSiphon:
-            selfPlayer.role === 'speculator' ? state.roundActions.speculatorSiphon : false,
+          highRollerAllIn: hasBidSkill(state.roundActions, selfPlayer, 'highRollerAllIn'),
+          arbitratorCut: hasBidSkill(state.roundActions, selfPlayer, 'arbitratorCut'),
+          speculatorSiphon: hasBidSkill(state.roundActions, selfPlayer, 'speculatorSiphon'),
         }
       : null;
 
     // 仅向决策者本人下发 pendingDecision（或上帝视角查看状态）
-    const visiblePending =
-      state.pendingDecision &&
-      (state.pendingDecision.playerId === viewerId || canSeeGod)
-        ? state.pendingDecision
-        : null;
+    const pending = state.pendingDecision;
+    const visiblePending = canSeeGod ? pending : pending?.playerId === viewerId
+      ? {
+          ...pending,
+          remainingSettlementData: {
+            winnerIds: pending.remainingSettlementData.winnerIds,
+            currentTargetWinnerId: pending.remainingSettlementData.currentTargetWinnerId,
+          },
+        }
+      : null;
 
     return {
       roomCode: state.roomCode,
@@ -1086,6 +1297,9 @@ export class RoomManager {
       pendingDecision: visiblePending,
       pendingPlayerId: state.pendingDecision?.playerId ?? null,
       hostActionsView,
+      botGlobalPrompt: isHost
+        ? this.botConfigStore.getGlobalIdentityPrompt()
+        : null,
       winnerIds: state.winnerIds,
       lastRoundSummary: state.lastRoundSummary,
     };

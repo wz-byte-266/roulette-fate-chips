@@ -209,7 +209,7 @@ export function App() {
   const totalUnread = Object.values(unreadByPeer).reduce((a, b) => a + b, 0);
 
   return (
-    <div className="min-h-screen bg-[#09090b] text-zinc-100 flex flex-col">
+    <div className="min-h-screen bg-canvas text-slate-950 flex flex-col">
       <TopBar
         room={room}
         onOpenRules={() => setShowRules(true)}
@@ -221,8 +221,8 @@ export function App() {
 
       {/* Toast Error */}
       {error && (
-        <div className="fixed top-14 left-1/2 -translate-x-1/2 z-50 bg-red-950/95 border border-red-500/60 text-red-200 px-4 py-2 rounded-xl text-xs font-medium shadow-xl flex items-center gap-2">
-          <AlertCircle className="w-4 h-4 text-red-400 shrink-0" />
+        <div className="fixed top-14 left-1/2 -translate-x-1/2 z-[70] bg-red-50 border border-red-500/60 text-red-900 px-4 py-2 rounded-xl text-xs font-medium shadow-xl flex items-center gap-2">
+          <AlertCircle className="w-4 h-4 text-red-700 shrink-0" />
           <span>{error}</span>
         </div>
       )}
@@ -268,7 +268,7 @@ export function App() {
       {/* Mobile Pull-up Drawer for Chat & Battle Log */}
       <div className="lg:hidden fixed bottom-0 inset-x-0 z-40">
         {mobileDrawerOpen && (
-          <div className="h-[62vh] bg-[#0b0b0f] border-t border-amber-500/40 shadow-2xl px-2 pt-2 pb-12">
+          <div className="h-[62vh] bg-canvas border-t border-amber-500/40 shadow-2xl px-2 pt-2 pb-12">
             <ChatPanel
               room={room}
               activeTab={chatTab}
@@ -283,21 +283,21 @@ export function App() {
 
         <button
           onClick={() => setMobileDrawerOpen((v) => !v)}
-          className="w-full bg-[#14131a]/95 backdrop-blur-md border-t border-amber-500/30 px-4 py-2.5 flex items-center justify-between text-xs font-semibold text-amber-200"
+          className="w-full bg-surface/95 backdrop-blur-md border-t border-amber-500/30 px-4 py-2.5 flex items-center justify-between text-xs font-semibold text-amber-900"
         >
           <span className="flex items-center gap-2">
-            <MessageSquare className="w-4 h-4 text-amber-400" />
+            <MessageSquare className="w-4 h-4 text-amber-700" />
             <span>公屏 / 私聊密谈 / 系统战报</span>
             {totalUnread > 0 && (
-              <span className="px-1.5 py-0.5 rounded-full bg-red-500 text-white text-[10px] font-bold">
+              <span className="px-1.5 py-0.5 rounded-full bg-red-700 text-white text-[10px] font-bold">
                 {totalUnread} 条新私聊
               </span>
             )}
           </span>
           {mobileDrawerOpen ? (
-            <ChevronDown className="w-4 h-4 text-zinc-400" />
+            <ChevronDown className="w-4 h-4 text-slate-600" />
           ) : (
-            <ChevronUp className="w-4 h-4 text-zinc-400" />
+            <ChevronUp className="w-4 h-4 text-slate-600" />
           )}
         </button>
       </div>

@@ -232,7 +232,7 @@ function makeCard(id: string, type: CardDef['type']): CardDef {
     case 'MUL_5':
       return { id, type, label: '剩余筹码 ×5', shortLabel: '×5', category: 'positive_mul', value: 5, description: '获胜者扣费后剩余筹码翻五倍（×5）' };
     case 'EXTRA_SKILL':
-      return { id, type, label: '添加一次机会使用', shortLabel: '机会+1', category: 'special', description: '获胜者选择一个自己的限次技能，剩余次数 +1' };
+      return { id, type, label: '添加一次机会使用', shortLabel: '机会+1', category: 'special', description: '获胜者获得一次额外技能机会，可留到以后发动任意角色的限次技能' };
     case 'PLUNDER_50':
       return { id, type, label: '掠夺一半筹码', shortLabel: '掠夺50%', category: 'special', description: '获胜者选择一名存活玩家，掠夺其当前筹码的 50%（向下取整）' };
   }

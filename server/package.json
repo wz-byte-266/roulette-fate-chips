@@ -7,7 +7,7 @@
     "dev": "tsx watch index.ts",
     "build": "tsc",
     "start": "node dist/index.js",
-    "test": "tsx --test gameEngine.test.ts"
+    "test": "tsx --test gameEngine.test.ts botAI.test.ts"
   },
   "dependencies": {
     "cors": "^2.8.5",

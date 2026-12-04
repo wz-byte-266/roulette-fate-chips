@@ -72,6 +72,7 @@ export interface PlayerState {
   eliminatedRound: number | null;
 
   skills: SkillUses;
+  extraSkillUses?: number;
   marks: number; // 逆命者【厄难印记】
 
   // Cooldown tracking: cannot target same player two rounds in a row
@@ -83,6 +84,9 @@ export interface RoundActions {
   // Phase 1 targets
   stealTargetId: string | null;
   guardTargetId: string | null;
+  peekedBy?: string[];
+  probedBy?: Record<string, string[]>;
+  bidSkillPlayers?: Partial<Record<"highRollerAllIn" | "arbitratorCut" | "speculatorSiphon", string[]>>;
   peekedThisRound: boolean;
   probedTargetIds: string[]; // 窥命师本轮探底过的玩家
 
@@ -96,7 +100,6 @@ export interface RoundActions {
 }
 
 export type PendingModalType =
-  | 'EXTRA_SKILL'
   | 'PLUNDER_50'
   | 'ARBITRATOR_TRANSFER'
   | 'ADVERSARY_MARKS';
@@ -116,11 +119,9 @@ export interface PendingDecision {
     plunderTargetId?: string;
     currentTargetWinnerId?: string;
     pendingWinnerQueue?: string[];
-    extraSkillChoices?: Record<string, SkillKey>;
+    negativeTransferTargets?: Record<string, string>;
     plunderTargets?: Record<string, string>;
-    arbitratorTransferredPlunders?: Record<string, boolean>;
-    arbitratorTransferUsed?: boolean;
-    negativeTransferTargetId?: string;
+    arbitratorTransferredPlunders?: Record<string, string>;
   };
 }
 
@@ -196,6 +197,27 @@ export interface GameState {
 
   winnerIds: string[];
   lastRoundSummary: string | null;
+}
+
+export interface BotLLMConfig {
+  enabled: boolean;
+  baseUrl: string;
+  apiKey: string;
+  model: string;
+  persona?: string;
+  temperature?: number;
+}
+
+export interface BotLLMStatusView {
+  enabled: boolean;
+  configured: boolean;
+  baseUrl: string;
+  model: string;
+  apiKeyHint: string;
+  persona: string;
+  temperature: number;
+  lastError: string | null;
+  lastLatencyMs: number | null;
 }
 
 export interface RoleMeta {
